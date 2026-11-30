@@ -39,7 +39,7 @@ from anthropic import Anthropic
 from dotenv import load_dotenv
 
 # Load the local vLLM client settings. The launcher supplies DOTENV_PATH, while
-# the default makes `python harness/agent_loop.py` work directly as well.
+# the default makes `python harness/baseline_agent_loop.py` work directly as well.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DOTENV_PATH = PROJECT_ROOT / "vllm" / ".env.vllm"
 dotenv_path = Path(os.environ.get("DOTENV_PATH", DEFAULT_DOTENV_PATH))

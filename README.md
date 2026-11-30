@@ -6,8 +6,10 @@ A minimal coding-agent harness backed by NVIDIA Nemotron 3 Nano and served local
 
 ```text
 scale-code/
+├── bin/
+│   └── scale-code
 ├── harness/
-│   ├── agent_loop.py
+│   ├── baseline_agent_loop.py
 │   └── chat_with_nemotron.sh
 ├── vllm/
 │   ├── .env.vllm
@@ -46,6 +48,25 @@ python -m pip install -r requirements.txt
 ```
 
 The virtual environment is only for the lightweight Anthropic client and dotenv support. vLLM itself runs in Docker.
+
+## Install the `scale-code` command
+
+From the repository root, link the version-controlled command into a directory on your `PATH`:
+
+```bash
+ln -s "$(pwd)/bin/scale-code" "$HOME/.local/bin/scale-code"
+```
+
+This machine already includes `$HOME/.local/bin` on `PATH`. In a shell that has cached command lookups, run `hash -r` once after installation.
+
+You can then launch the agent from any directory:
+
+```bash
+cd /path/to/a/project
+scale-code
+```
+
+The directory where you invoke `scale-code` becomes the agent's working directory. The command does not need the virtual environment to be activated because its launcher selects the repository's `.venv` directly.
 
 ## Start vLLM
 

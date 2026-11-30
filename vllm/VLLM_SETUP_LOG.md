@@ -34,7 +34,7 @@ Removed container names:
 
 ## Configuration decisions
 
-- The model card requires vLLM 0.12.0 or newer. Version 0.30.0 is pinned for reproducibility and provides the Anthropic Messages API used by `agent_loop.py`.
+- The model card requires vLLM 0.12.0 or newer. Version 0.30.0 is pinned for reproducibility and provides the Anthropic Messages API used by `baseline_agent_loop.py`.
 - The official Docker image is used to isolate the large CUDA/Python dependency stack from the host.
 - `VLLM_ENABLE_CUDA_COMPATIBILITY=1` enables the compatibility libraries shipped in the image because the host driver predates the image's CUDA toolkit.
 - Only GPU 0 is exposed to the container.
@@ -51,7 +51,7 @@ Removed container names:
 1. **Inspected the machine.** Confirmed eight free H100 80 GB GPUs, driver 550.90.07, Docker 27.5.1, and enough disk space.
 2. **Verified the checkpoint.** Confirmed the 59 GB checkpoint directory and all 13 BF16 `safetensors` shards under `/mnt/scratch/ckpt/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16`.
 3. **Inspected the checkpoint instructions.** Read its local `README.md`, which requires vLLM 0.12.0 or newer, `qwen3_coder` tool parsing, and the bundled `nano_v3_reasoning_parser.py` plugin.
-4. **Inspected the existing agent.** Confirmed that `agent_loop.py` uses Anthropic's `messages.create()` interface and Anthropic-style `tool_use`/`tool_result` blocks.
+4. **Inspected the existing agent.** Confirmed that `baseline_agent_loop.py` uses Anthropic's `messages.create()` interface and Anthropic-style `tool_use`/`tool_result` blocks.
 5. **Removed old containers.** Listed all Docker containers, then removed the ten containers authorized by the user. Images, model files, and project files were preserved.
 6. **Selected a pinned runtime.** Chose the official `vllm/vllm-openai:v0.30.0` image because it satisfies the model requirement and exposes a native Anthropic Messages API.
 7. **Downloaded the runtime.** Pulled the image and recorded its immutable digest and expanded size.
@@ -61,7 +61,7 @@ Removed container names:
 11. **Started and monitored the service.** Waited for all weight shards, compilation, Mamba warmup, CUDA graph capture, and API startup to finish. Confirmed an HTTP 200 health response.
 12. **Created the client environment.** Built the isolated environment now located at the project root as `.venv`, with pinned `anthropic==2.14.0` and `python-dotenv==1.2.4` packages.
 13. **Configured the client.** Created `vllm/.env.vllm` with the localhost API address, local placeholder key, and served model name `model`.
-14. **Connected the existing harness.** Made `agent_loop.py` accept an optional `DOTENV_PATH`, then created `harness/chat_with_nemotron.sh` to load the vLLM settings and invoke the correct virtual-environment Python automatically.
+14. **Connected the existing harness.** Made `baseline_agent_loop.py` accept an optional `DOTENV_PATH`, then created `harness/chat_with_nemotron.sh` to load the vLLM settings and invoke the correct virtual-environment Python automatically.
 15. **Validated ordinary chat.** Sent an Anthropic-format message and received the exact expected marker `NEMOTRON_READY`.
 16. **Validated structured tools.** Confirmed a structured `tool_use` response, submitted a matching `tool_result`, and verified that the model incorporated the result into its final response.
 17. **Validated the real coding loop.** Ran the actual harness, allowed it to call the harmless `pwd` command, and confirmed that it processed the result correctly.
@@ -69,7 +69,7 @@ Removed container names:
 
 ## Files created
 
-- `harness/agent_loop.py`: the coding-agent loop.
+- `harness/baseline_agent_loop.py`: the coding-agent loop.
 - `harness/chat_with_nemotron.sh`: starts the agent with the local vLLM configuration, while preserving the caller's current directory as the agent workspace.
 - `vllm/start_vllm.sh`: reproducible one-GPU server launcher.
 - `vllm/stop_vllm.sh`: removes only the `nemotron-vllm` service container.
@@ -78,7 +78,7 @@ Removed container names:
 - `vllm/smoke_test_vllm.py`: checks a normal Anthropic-format message and a complete structured tool-call/result round trip.
 - `vllm/VLLM_SETUP_LOG.md`: this record.
 
-`agent_loop.py` received one configuration-only change: it now honors an optional `DOTENV_PATH` environment variable. With no `DOTENV_PATH`, it retains its prior behavior of finding the default `.env` file.
+`baseline_agent_loop.py` received one configuration-only change: it now honors an optional `DOTENV_PATH` environment variable. With no `DOTENV_PATH`, it retains its prior behavior of finding the default `.env` file.
 
 ## Commands and validation results
 
@@ -134,8 +134,8 @@ The following checks were completed:
 4. A tool-use request through the Anthropic client returned a structured `tool_use` block for `get_magic_number` with input `{"label": "smoke-test"}`.
 5. The tool result `42` was sent back in an Anthropic `tool_result` block. The model incorporated it into its final answer.
 6. `smoke_test_vllm.py` reported: `PASS: normal chat and structured tool calling both work`.
-7. The actual `harness/agent_loop.py` was launched through `harness/chat_with_nemotron.sh`. It was asked to invoke its bash tool with `pwd`; it produced the structured bash call, executed it, received the result, and answered `/home/palshraya/scale-code`.
-8. Shell syntax checks passed for all three shell scripts, and Python compilation checks passed for `agent_loop.py` and `smoke_test_vllm.py`.
+7. The actual `harness/baseline_agent_loop.py` was launched through `harness/chat_with_nemotron.sh`. It was asked to invoke its bash tool with `pwd`; it produced the structured bash call, executed it, received the result, and answered `/home/palshraya/scale-code`.
+8. Shell syntax checks passed for all three shell scripts, and Python compilation checks passed for `baseline_agent_loop.py` and `smoke_test_vllm.py`.
 9. Recent server logs contained successful HTTP 200 requests and no `ERROR` or traceback entries.
 10. After the folder reorganization, all tests were repeated: ordinary chat passed, structured tool calling passed, the relocated harness called `pwd` successfully, and the Docker service remained online.
 11. During the initial reorganization, the environment was temporarily rebuilt under `vllm/.venv`. At the user's later request, a fresh environment was built at the project root as `.venv`, the harness was updated and retested, and the temporary `vllm/.venv` was removed.
@@ -183,7 +183,7 @@ After activation, `python` and package commands refer to this environment. Activ
 set -a
 source vllm/.env.vllm
 set +a
-python harness/agent_loop.py
+python harness/baseline_agent_loop.py
 ```
 
 Leave the environment with:

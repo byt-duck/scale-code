@@ -6,4 +6,4 @@ PROJECT_DIR="$(cd -- "$HARNESS_DIR/.." && pwd)"
 VLLM_DIR="$PROJECT_DIR/vllm"
 
 export DOTENV_PATH="$VLLM_DIR/.env.vllm"
-exec "$PROJECT_DIR/.venv/bin/python" "$HARNESS_DIR/agent_loop.py"
+exec "$PROJECT_DIR/.venv/bin/python" "$HARNESS_DIR/baseline_agent_loop.py"
