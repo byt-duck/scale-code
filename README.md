@@ -9,8 +9,12 @@ scale-code/
 ├── bin/
 │   └── scale-code
 ├── harness/
-│   ├── baseline_agent_loop.py
+│   ├── agent_loop.py
+│   ├── agent_memory.py
+│   ├── agent_tools.py
 │   └── chat_with_nemotron.sh
+├── starter/
+│   └── baseline_agent_loop.py
 ├── vllm/
 │   ├── .env.vllm
 │   ├── start_vllm.sh
@@ -47,7 +51,20 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-The virtual environment is only for the lightweight Anthropic client and dotenv support. vLLM itself runs in Docker.
+The virtual environment contains the Anthropic client plus the CPU-only
+embedding runtime used for project-memory retrieval. vLLM itself runs in
+Docker, and the H100 remains dedicated to vLLM.
+
+Download the pinned embedding checkpoint once:
+
+```bash
+hf download BAAI/bge-small-en-v1.5 \
+  1_Pooling/config.json config.json config_sentence_transformers.json \
+  model.safetensors modules.json sentence_bert_config.json \
+  special_tokens_map.json tokenizer.json tokenizer_config.json vocab.txt \
+  --revision 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a \
+  --local-dir /mnt/scratch/ckpt/BAAI-bge-small-en-v1.5
+```
 
 ## Install the `scale-code` command
 
@@ -67,6 +84,22 @@ scale-code
 ```
 
 The directory where you invoke `scale-code` becomes the agent's working directory. The command does not need the virtual environment to be activated because its launcher selects the repository's `.venv` directly.
+
+Persistent project memory is enabled only when this directory is the root of a
+Git repository. The agent stores canonical, cited records in the Git-tracked
+`mem/` directory and keeps its rebuildable SQLite search index inside Git's
+private metadata directory. `mem/MEMORY.md` is generated; use the agent's
+memory tools instead of editing it directly.
+
+Memory retrieval combines SQLite full-text search with semantic embeddings
+from `BAAI/bge-small-en-v1.5`. The pinned model is expected at:
+
+```text
+/mnt/scratch/ckpt/BAAI-bge-small-en-v1.5
+```
+
+If the embedding model cannot load, the harness reports the problem and falls
+back to lexical search for that process.
 
 ## Start vLLM
 

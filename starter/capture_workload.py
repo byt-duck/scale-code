@@ -2,7 +2,7 @@
 """Run agent tasks and record every model call for starter/loadgen.py.
 
 This script does not change the agent. It wraps the Anthropic client already
-used by harness/baseline_agent_loop.py, records the arguments passed to
+used by starter/baseline_agent_loop.py, records the arguments passed to
 client.messages.create(), and converts them to OpenAI chat-completions JSONL.
 """
 
@@ -21,7 +21,7 @@ REPO_ROOT = STARTER_DIR.parent
 os.chdir(REPO_ROOT)
 sys.path.insert(0, str(REPO_ROOT))
 
-from harness import baseline_agent_loop as agent  # noqa: E402
+from starter import baseline_agent_loop as agent  # noqa: E402
 
 
 def plain(value: Any) -> Any:

@@ -44,7 +44,7 @@ Start vLLM, then run:
 ```
 
 `tasks.jsonl` contains user actions. `capture_workload.py` calls the unchanged
-`harness/baseline_agent_loop.py` for each action and records every call to
+`starter/baseline_agent_loop.py` for each action and records every call to
 `client.messages.create()`, including follow-up calls after tool results. It
 converts those calls to the OpenAI chat-completions bodies consumed by
 `loadgen.py`.
