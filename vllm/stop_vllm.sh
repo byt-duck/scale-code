@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CONTAINER_NAME="nemotron-vllm"
+CONTAINER_NAME="${VLLM_CONTAINER_NAME:-nemotron-vllm}"
 
 if ! docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
     echo "Container $CONTAINER_NAME does not exist."
