@@ -8,6 +8,8 @@ MODEL_DIR="${MODEL_DIR:-/mnt/scratch/ckpt/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16}"
 GPU_ID="${SGLANG_GPU_ID:-1}"
 HOST_PORT="${SGLANG_PORT:-8001}"
 MAX_RUNNING="${SGLANG_MAX_RUNNING_REQUESTS:-8}"
+# Extra SGLang flags for single-change experiments. Empty for config B.
+read -r -a EXTRA_ARGS <<< "${SGLANG_EXTRA_ARGS:-}"
 LOG_DIR="${SGLANG_LOG_DIR:-$REPO_ROOT/starter/logs/B}"
 PID_FILE="$LOG_DIR/sglang.pid"
 # The host driver (R550) predates the CUDA runtime in the SGLang wheels, so
@@ -51,6 +53,7 @@ nohup "$SGLANG_ENV/bin/python" -m sglang.launch_server \
     --attention-backend flashinfer \
     --tool-call-parser qwen3_coder \
     --reasoning-parser nemotron_3 \
+    "${EXTRA_ARGS[@]}" \
     > "$LOG_DIR/server.log" 2>&1 &
 echo $! > "$PID_FILE"
 

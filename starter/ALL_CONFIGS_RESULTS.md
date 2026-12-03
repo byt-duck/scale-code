@@ -23,16 +23,20 @@ Each row of the first table is the highest tested rate that meets the SLO.
 | O | weights BF16 -> FP8 per-block (online quantization) | 1 | yes | 8 | 1.5 | 586.7 | 0.741 | 7.409 | 135.0 |
 | P | KV cache BF16 -> FP8 | 1 | yes | 8 | 0.8 | 377.0 | 0.398 | 9.195 | 108.8 |
 | R | stream-interval 1 -> 4 | 1 | no | 8 | 1.1 | 448.8 | 0.327 | 9.430 | 106.0 |
-| S | Mamba cache mode align -> all (falls back to the V1 model runner) | 1 | no | 7 | none | - | - | - | - |
+| S | Mamba cache mode align -> all (falls back to the V1 model runner) | 1 | no | 8 | none | - | - | - | - |
 | T | max-num-seqs 8 -> 6 | 1 | no | 8 | none | - | - | - | - |
-| V | optimization-level 2 -> 3 | 1 | no | 5 | 0.8 | 366.3 | 0.181 | 9.102 | 109.9 |
+| V | optimization-level 2 -> 3 | 1 | no | 8 | 0.8 | 366.3 | 0.181 | 9.102 | 109.9 |
 | W | prefill chunk (max-num-batched-tokens) 8192 -> 16384 | 1 | no | 8 | 1.1 | 467.1 | 0.903 | 9.414 | 106.2 |
 | X | weights BF16 -> FP8 per-channel (online quantization) | 1 | yes | 8 | 1.2 | 580.1 | 0.735 | 6.971 | 143.4 |
 | Y | weights BF16 -> MXFP8 (online quantization) | 1 | yes | 8 | 1.8 | 825.6 | 1.439 | 8.207 | 121.9 |
-| Z | weights BF16 -> INT8 per-channel, weight only (online quantization) | 1 | yes | 3 | 1.5 | 624.0 | 0.693 | 7.496 | 133.4 |
-| M12 | FP8 per-tensor weights AND max-num-seqs 8 -> 12 | 1 | yes | 6 | none | - | - | - | - |
-| M2 | FP8 per-tensor weights, repeat of M at finer rates | 1 | yes | 3 | 1.8 | 755.9 | 1.223 | 7.693 | 130.0 |
-| U | GPU memory utilization 0.90 -> 0.95 | 1 | no | 1 | 0.8 | 342.5 | 0.211 | 8.933 | 111.9 |
+| Z | weights BF16 -> INT8 per-channel, weight only (online quantization) | 1 | yes | 8 | 1.8 | 795.8 | 1.529 | 8.082 | 123.7 |
+| M12 | FP8 per-tensor weights AND max-num-seqs 8 -> 12 | 1 | yes | 7 | none | - | - | - | - |
+| M2 | FP8 per-tensor weights, repeat of M at finer rates | 1 | yes | 6 | 1.8 | 755.9 | 1.223 | 7.693 | 130.0 |
+| A3 | none: second repeat of A (control) | 1 | no | 8 | 0.8 | 369.1 | 0.162 | 8.660 | 115.5 |
+| AA | Mamba SSM state cache float32 -> bfloat16 | 1 | yes | 8 | 0.8 | 379.2 | 0.306 | 9.328 | 107.2 |
+| AB | async scheduling on -> off (switches off a default; diagnostic only) | 1 | no | 8 | none | - | - | - | - |
+| U | GPU memory utilization 0.90 -> 0.95 | 1 | no | 8 | 1 | 454.4 | 0.218 | 9.340 | 107.1 |
+| RR4 | 4 replicas of A (one per GPU) behind round-robin dispatch | 4 | no | 5 | 4.4 | 491.0 | 0.170 | 9.322 | 107.3 |
 
 ## A: baseline (max-num-seqs 8, tensor parallel 1, BF16)
 
@@ -341,6 +345,7 @@ Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_EXTRA_ARGS="--mamba-cache-m
 | 1.3 | 200 | 0 | 0 | 0.136 | 10.038 | 9.027 | 10.067 | 99.3 | 599.5 | No |
 | 1.4 | 200 | 0 | 0 | 1.331 | 17.843 | 9.398 | 10.375 | 96.4 | 633.8 | No |
 | 1.5 | 200 | 0 | 0 | 0.123 | 1.853 | 9.287 | 10.401 | 96.1 | 570.5 | No |
+| 2 | 240 | 0 | 0 | 13.874 | 40.559 | 9.573 | 10.334 | 96.8 | 758.3 | No |
 
 ## T: max-num-seqs 8 -> 6
 
@@ -368,6 +373,9 @@ Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_EXTRA_ARGS="--optimization-
 | 1.1 | 200 | 0 | 0 | 0.088 | 1.170 | 7.970 | 9.653 | 103.6 | 499.2 | No |
 | 1.2 | 200 | 0 | 0 | 0.089 | 1.346 | 8.429 | 9.855 | 101.5 | 544.7 | No |
 | 1.3 | 200 | 0 | 0 | 0.087 | 2.488 | 8.686 | 10.239 | 97.7 | 529.4 | No |
+| 1.4 | 200 | 0 | 0 | 0.765 | 13.570 | 9.041 | 10.556 | 94.7 | 674.0 | No |
+| 1.5 | 200 | 0 | 0 | 0.534 | 6.116 | 9.162 | 10.360 | 96.5 | 670.4 | No |
+| 2 | 240 | 0 | 0 | 9.498 | 20.317 | 9.316 | 10.233 | 97.7 | 747.6 | No |
 
 ## W: prefill chunk (max-num-batched-tokens) 8192 -> 16384
 
@@ -423,6 +431,11 @@ Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_EXTRA_ARGS="--quantization 
 | 1 | 200 | 0 | 0 | 0.090 | 0.266 | 5.133 | 7.035 | 142.1 | 497.3 | Yes |
 | 1.2 | 200 | 0 | 0 | 0.088 | 0.229 | 5.441 | 7.188 | 139.1 | 558.2 | Yes |
 | 1.5 | 200 | 0 | 0 | 0.089 | 0.693 | 6.050 | 7.496 | 133.4 | 624.0 | Yes |
+| 1.8 | 216 | 0 | 0 | 0.111 | 1.529 | 6.663 | 8.082 | 123.7 | 795.8 | Yes |
+| 2 | 240 | 0 | 0 | 0.579 | 8.510 | 6.952 | 7.968 | 125.5 | 937.4 | No |
+| 2.2 | 264 | 0 | 0 | 4.989 | 10.524 | 7.019 | 8.102 | 123.4 | 966.9 | No |
+| 2.5 | 300 | 0 | 0 | 9.205 | 28.215 | 7.060 | 8.370 | 119.5 | 992.1 | No |
+| 3 | 360 | 0 | 0 | 19.385 | 34.224 | 7.205 | 8.300 | 120.5 | 983.1 | No |
 
 ## M12: FP8 per-tensor weights AND max-num-seqs 8 -> 12
 
@@ -436,6 +449,7 @@ Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_MAX_NUM_SEQS=12 VLLM_EXTRA_
 | 2.5 | 300 | 0 | 0 | 9.568 | 37.014 | 12.215 | 13.911 | 71.9 | 872.0 | No |
 | 2.8 | 336 | 0 | 0 | 23.107 | 50.214 | 12.569 | 14.063 | 71.1 | 869.1 | No |
 | 3 | 360 | 0 | 0 | 34.026 | 76.701 | 12.479 | 13.954 | 71.7 | 851.2 | No |
+| 3.5 | 420 | 0 | 0 | 44.021 | 86.821 | 12.689 | 14.381 | 69.5 | 846.4 | No |
 
 ## M2: FP8 per-tensor weights, repeat of M at finer rates
 
@@ -446,6 +460,54 @@ Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_EXTRA_ARGS="--quantization 
 | 1.6 | 200 | 0 | 0 | 0.113 | 0.539 | 6.404 | 7.569 | 132.1 | 765.3 | Yes |
 | 1.8 | 216 | 0 | 0 | 0.116 | 1.223 | 6.588 | 7.693 | 130.0 | 755.9 | Yes |
 | 1.9 | 228 | 0 | 0 | 0.164 | 4.523 | 6.550 | 7.812 | 128.0 | 830.2 | No |
+| 2 | 240 | 0 | 0 | 0.414 | 5.131 | 6.869 | 7.885 | 126.8 | 952.5 | No |
+| 2.1 | 252 | 0 | 0 | 2.070 | 5.843 | 6.958 | 8.100 | 123.5 | 917.0 | No |
+| 2.2 | 264 | 0 | 0 | 4.952 | 16.481 | 6.874 | 7.918 | 126.3 | 978.6 | No |
+
+## A3: none: second repeat of A (control)
+
+Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `defaults`.
+
+| Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| 0.6 | 200 | 0 | 0 | 0.079 | 0.156 | 5.311 | 8.035 | 124.5 | 287.3 | Yes |
+| 0.7 | 200 | 0 | 0 | 0.077 | 0.153 | 5.551 | 8.188 | 122.1 | 300.9 | Yes |
+| 0.8 | 200 | 0 | 0 | 0.081 | 0.162 | 6.186 | 8.660 | 115.5 | 369.1 | Yes |
+| 1 | 200 | 0 | 0 | 0.091 | 1.831 | 7.622 | 9.610 | 104.1 | 494.1 | No |
+| 1.1 | 200 | 0 | 0 | 0.081 | 1.439 | 8.383 | 9.566 | 104.5 | 557.0 | No |
+| 1.2 | 200 | 0 | 0 | 0.108 | 4.957 | 8.734 | 9.799 | 102.1 | 605.9 | No |
+| 1.3 | 200 | 0 | 0 | 0.096 | 4.827 | 8.178 | 9.568 | 104.5 | 556.6 | No |
+| 1.4 | 200 | 0 | 0 | 0.913 | 16.485 | 8.951 | 9.891 | 101.1 | 664.9 | No |
+
+## AA: Mamba SSM state cache float32 -> bfloat16
+
+Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_EXTRA_ARGS="--mamba-ssm-cache-dtype bfloat16"`.
+
+| Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| 0.8 | 200 | 0 | 0 | 0.092 | 0.306 | 6.206 | 9.328 | 107.2 | 379.2 | Yes |
+| 1 | 200 | 0 | 0 | 0.094 | 0.241 | 7.655 | 9.622 | 103.9 | 451.7 | No |
+| 1.1 | 200 | 0 | 0 | 0.109 | 2.745 | 7.681 | 9.885 | 101.2 | 438.6 | No |
+| 1.2 | 200 | 0 | 0 | 0.142 | 6.849 | 8.388 | 10.474 | 95.5 | 565.1 | No |
+| 1.3 | 200 | 0 | 0 | 0.114 | 1.436 | 8.683 | 10.168 | 98.3 | 543.4 | No |
+| 1.4 | 200 | 0 | 0 | 3.916 | 14.362 | 9.210 | 11.141 | 89.8 | 703.5 | No |
+| 1.5 | 200 | 0 | 0 | 0.175 | 5.095 | 9.083 | 10.333 | 96.8 | 629.7 | No |
+| 2 | 240 | 0 | 0 | 8.026 | 16.324 | 9.410 | 10.273 | 97.3 | 719.3 | No |
+
+## AB: async scheduling on -> off (switches off a default; diagnostic only)
+
+Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_EXTRA_ARGS="--no-async-scheduling"`.
+
+| Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| 0.8 | 200 | 0 | 0 | 0.089 | 0.436 | 10.170 | 12.229 | 81.8 | 363.0 | No |
+| 1 | 200 | 0 | 0 | 0.106 | 1.905 | 11.149 | 12.228 | 81.8 | 478.2 | No |
+| 1.1 | 200 | 0 | 0 | 0.088 | 8.503 | 10.735 | 12.129 | 82.4 | 440.2 | No |
+| 1.2 | 200 | 0 | 0 | 0.146 | 6.109 | 11.265 | 12.855 | 77.8 | 459.9 | No |
+| 1.3 | 200 | 0 | 0 | 1.775 | 14.661 | 11.425 | 13.077 | 76.5 | 552.8 | No |
+| 1.4 | 200 | 0 | 0 | 4.946 | 22.456 | 11.587 | 13.467 | 74.3 | 555.8 | No |
+| 1.5 | 200 | 0 | 0 | 6.911 | 21.433 | 11.772 | 12.902 | 77.5 | 570.5 | No |
+| 2 | 240 | 0 | 0 | 16.944 | 61.079 | 11.808 | 12.829 | 77.9 | 596.6 | No |
 
 ## U: GPU memory utilization 0.90 -> 0.95
 
@@ -454,3 +516,22 @@ Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_EXTRA_ARGS="--gpu-memory-ut
 | Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
 | 0.8 | 200 | 0 | 0 | 0.091 | 0.211 | 6.234 | 8.933 | 111.9 | 342.5 | Yes |
+| 1 | 200 | 0 | 0 | 0.086 | 0.218 | 7.595 | 9.340 | 107.1 | 454.4 | Yes |
+| 1.1 | 200 | 0 | 0 | 0.090 | 2.564 | 7.953 | 9.938 | 100.6 | 486.4 | No |
+| 1.2 | 200 | 0 | 0 | 0.089 | 3.089 | 8.376 | 9.605 | 104.1 | 510.7 | No |
+| 1.3 | 200 | 0 | 0 | 0.110 | 2.169 | 8.741 | 9.990 | 100.1 | 571.6 | No |
+| 1.4 | 200 | 0 | 0 | 0.147 | 10.985 | 8.989 | 10.304 | 97.1 | 635.9 | No |
+| 1.5 | 200 | 0 | 0 | 0.337 | 5.916 | 9.042 | 9.857 | 101.5 | 639.1 | No |
+| 2 | 240 | 0 | 0 | 5.026 | 28.016 | 9.267 | 10.148 | 98.5 | 797.4 | No |
+
+## RR4: 4 replicas of A (one per GPU) behind round-robin dispatch
+
+Engine: vLLM 0.30.0. GPUs: 4. Launch settings: `four start_vllm.sh servers; BENCHMARK_URL lists all four`.
+
+| Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| 3.2 | 384 | 0 | 0 | 0.085 | 0.171 | 6.128 | 8.791 | 113.8 | 373.6 | Yes |
+| 4 | 480 | 0 | 0 | 0.085 | 0.207 | 7.151 | 9.242 | 108.2 | 446.0 | Yes |
+| 4.4 | 528 | 0 | 0 | 0.085 | 0.170 | 8.007 | 9.322 | 107.3 | 491.0 | Yes |
+| 4.8 | 576 | 0 | 0 | 0.086 | 0.623 | 8.449 | 9.623 | 103.9 | 509.2 | No |
+| 5.2 | 624 | 0 | 0 | 0.103 | 4.199 | 8.880 | 9.797 | 102.1 | 608.0 | No |
