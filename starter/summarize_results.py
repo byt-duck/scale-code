@@ -87,19 +87,19 @@ def main():
             continue
         good = [lv for lv in lvls if lv["meets"]]
         best = max(good, key=lambda x: x["rate"]) if good else None
-        tail = (f"{best["rate"]:g} | {best["throughput"]:.1f} | {best["ttft_p95"]:.3f} | {best["tpot_p95_ms"]:.3f} | {best["speed"]:.1f}"
+        tail = (f"{best['rate']:g} | {best['throughput']:.1f} | {best['ttft_p95']:.3f} | {best['tpot_p95_ms']:.3f} | {best['speed']:.1f}"
                 if best else "none | - | - | - | -")
-        out.append(f"| {label} | {cfg["change"]} | {cfg["gpus"]} | {"yes" if cfg["changes_outputs"] else "no"} | {len(lvls)} | {tail} |")
+        out.append(f"| {label} | {cfg['change']} | {cfg['gpus']} | {'yes' if cfg['changes_outputs'] else 'no'} | {len(lvls)} | {tail} |")
     for label, cfg in configs.items():
         lvls = sorted(levels.get(label, []), key=lambda x: x["rate"])
         if not lvls:
             continue
-        out += ["", f"## {label}: {cfg["change"]}", "", f"Engine: {cfg["engine"]}. GPUs: {cfg["gpus"]}. Launch settings: `{cfg["flags"] or "defaults"}`.", "",
+        out += ["", f"## {label}: {cfg['change']}", "", f"Engine: {cfg['engine']}. GPUs: {cfg['gpus']}. Launch settings: `{cfg['flags'] or 'defaults'}`.", "",
                 "| Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |",
                 "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|"]
         for lv in lvls:
-            out.append(f"| {lv["rate"]:g} | {lv["completed"]} | {lv["failed"]} | {lv["timed_out"]} | {lv["ttft_p50"]:.3f} | {lv["ttft_p95"]:.3f} | "
-                       f"{lv["tpot_p50_ms"]:.3f} | {lv["tpot_p95_ms"]:.3f} | {lv["speed"]:.1f} | {lv["throughput"]:.1f} | {"Yes" if lv["meets"] else "No"} |")
+            out.append(f"| {lv['rate']:g} | {lv['completed']} | {lv['failed']} | {lv['timed_out']} | {lv['ttft_p50']:.3f} | {lv['ttft_p95']:.3f} | "
+                       f"{lv['tpot_p50_ms']:.3f} | {lv['tpot_p95_ms']:.3f} | {lv['speed']:.1f} | {lv['throughput']:.1f} | {'Yes' if lv['meets'] else 'No'} |")
     open(args.out_md, "w").write("\n".join(out) + "\n")
     print("\n".join(out[: 6 + len(configs)]))
 
