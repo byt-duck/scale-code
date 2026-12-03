@@ -98,7 +98,11 @@ class RichTraceWriter(io.TextIOBase):
 
 class ScaleCodeTUI:
     def __init__(self, *, console: Console | None = None) -> None:
-        self.console = console or Console()
+        # Bind the default console to the terminal stream now. Rich otherwise
+        # resolves sys.stdout lazily; run_task temporarily redirects stdout to
+        # RichTraceWriter, so a lazy Console would print back into that writer
+        # recursively until Python raises RecursionError.
+        self.console = console or Console(file=sys.stdout)
         self.history: list[dict] = []
         agent_tools.ask_user = self._ask_permission
 
@@ -197,12 +201,30 @@ class ScaleCodeTUI:
     def run_task(self, query: str) -> None:
         self.history.append({"role": "user", "content": query})
         trace = RichTraceWriter(self.console)
-        with self.console.status(
-            "[bold cyan]Nemotron is working…[/bold cyan]", spinner="dots"
-        ):
-            with redirect_stdout(trace):
-                outcome = loop.agent_loop(self.history)
+        try:
+            with self.console.status(
+                "[bold cyan]Nemotron is working…[/bold cyan]", spinner="dots"
+            ):
+                with redirect_stdout(trace):
+                    outcome = loop.agent_loop(self.history)
+                trace.flush()
+        except Exception as error:
+            # A server, SDK, tool, or rendering error should not terminate the
+            # interactive session. Keep the partial transcript available so it
+            # can be inspected, saved, or retried.
             trace.flush()
+            self.console.print(Panel(
+                f"{type(error).__name__}: {error}",
+                title="Task failed",
+                title_align="left",
+                border_style="red",
+                padding=(1, 2),
+            ))
+            self.console.print(
+                "[dim]The session is still open. You can retry, use :status, "
+                "or save the partial transcript with :save.[/dim]\n"
+            )
+            return
 
         response = assistant_text(self.history)
         if response:
