@@ -32,11 +32,14 @@ Each row of the first table is the highest tested rate that meets the SLO.
 | Z | weights BF16 -> INT8 per-channel, weight only (online quantization) | 1 | yes | 8 | 1.8 | 795.8 | 1.529 | 8.082 | 123.7 |
 | M12 | FP8 per-tensor weights AND max-num-seqs 8 -> 12 | 1 | yes | 7 | none | - | - | - | - |
 | M2 | FP8 per-tensor weights, repeat of M at finer rates | 1 | yes | 6 | 1.8 | 755.9 | 1.223 | 7.693 | 130.0 |
-| A3 | none: second repeat of A (control) | 1 | no | 8 | 0.8 | 369.1 | 0.162 | 8.660 | 115.5 |
+| A3 | none: second repeat of A (control) | 1 | no | 10 | 0.95 | 422.8 | 0.193 | 9.286 | 107.7 |
 | AA | Mamba SSM state cache float32 -> bfloat16 | 1 | yes | 8 | 0.8 | 379.2 | 0.306 | 9.328 | 107.2 |
 | AB | async scheduling on -> off (switches off a default; diagnostic only) | 1 | no | 8 | none | - | - | - | - |
 | U | GPU memory utilization 0.90 -> 0.95 | 1 | no | 8 | 1 | 454.4 | 0.218 | 9.340 | 107.1 |
-| RR4 | 4 replicas of A (one per GPU) behind round-robin dispatch | 4 | no | 5 | 4.4 | 491.0 | 0.170 | 9.322 | 107.3 |
+| RR4 | 4 replicas of A (one per GPU) behind round-robin dispatch | 4 | no | 7 | 4.4 | 491.0 | 0.170 | 9.322 | 107.3 |
+| B2 | SGLang with the radix (prefix) cache off, which re-enables its overlap schedule (one change from B, two from A; diagnostic) | 1 | no | 3 | none | - | - | - | - |
+| Y2 | MXFP8 weights, repeat of Y at finer rates | 1 | yes | 6 | 1.8 | 802.7 | 0.936 | 7.823 | 127.8 |
+| E4 | tensor parallel 1 -> 4 (4 GPUs) | 4 | no | 4 | 2.5 | 273.7 | 0.733 | 6.721 | 148.8 |
 
 ## A: baseline (max-num-seqs 8, tensor parallel 1, BF16)
 
@@ -473,6 +476,8 @@ Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `defaults`.
 | 0.6 | 200 | 0 | 0 | 0.079 | 0.156 | 5.311 | 8.035 | 124.5 | 287.3 | Yes |
 | 0.7 | 200 | 0 | 0 | 0.077 | 0.153 | 5.551 | 8.188 | 122.1 | 300.9 | Yes |
 | 0.8 | 200 | 0 | 0 | 0.081 | 0.162 | 6.186 | 8.660 | 115.5 | 369.1 | Yes |
+| 0.9 | 200 | 0 | 0 | 0.083 | 1.574 | 7.149 | 9.227 | 108.4 | 456.8 | Yes |
+| 0.95 | 200 | 0 | 0 | 0.080 | 0.193 | 7.239 | 9.286 | 107.7 | 422.8 | Yes |
 | 1 | 200 | 0 | 0 | 0.091 | 1.831 | 7.622 | 9.610 | 104.1 | 494.1 | No |
 | 1.1 | 200 | 0 | 0 | 0.081 | 1.439 | 8.383 | 9.566 | 104.5 | 557.0 | No |
 | 1.2 | 200 | 0 | 0 | 0.108 | 4.957 | 8.734 | 9.799 | 102.1 | 605.9 | No |
@@ -535,3 +540,39 @@ Engine: vLLM 0.30.0. GPUs: 4. Launch settings: `four start_vllm.sh servers; BENC
 | 4.4 | 528 | 0 | 0 | 0.085 | 0.170 | 8.007 | 9.322 | 107.3 | 491.0 | Yes |
 | 4.8 | 576 | 0 | 0 | 0.086 | 0.623 | 8.449 | 9.623 | 103.9 | 509.2 | No |
 | 5.2 | 624 | 0 | 0 | 0.103 | 4.199 | 8.880 | 9.797 | 102.1 | 608.0 | No |
+| 5.6 | 672 | 0 | 0 | 0.109 | 3.212 | 8.978 | 9.828 | 101.8 | 587.5 | No |
+| 6.4 | 768 | 0 | 0 | 0.616 | 7.917 | 9.233 | 10.259 | 97.5 | 645.6 | No |
+
+## B2: SGLang with the radix (prefix) cache off, which re-enables its overlap schedule (one change from B, two from A; diagnostic)
+
+Engine: SGLang 0.5.10.post1. GPUs: 1. Launch settings: `SGLANG_EXTRA_ARGS="--disable-radix-cache"`.
+
+| Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| 0.4 | 200 | 0 | 0 | 0.101 | 0.525 | 6.611 | 9.947 | 100.5 | 202.9 | No |
+| 0.6 | 200 | 0 | 0 | 0.101 | 0.495 | 7.683 | 10.795 | 92.6 | 274.8 | No |
+| 0.8 | 200 | 0 | 0 | 0.109 | 0.515 | 9.224 | 12.332 | 81.1 | 333.9 | No |
+
+## Y2: MXFP8 weights, repeat of Y at finer rates
+
+Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_EXTRA_ARGS="--quantization mxfp8"`.
+
+| Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| 1.6 | 200 | 0 | 0 | 0.091 | 0.357 | 5.578 | 7.621 | 131.2 | 672.6 | Yes |
+| 1.7 | 204 | 0 | 0 | 0.106 | 1.235 | 6.039 | 7.269 | 137.6 | 736.8 | Yes |
+| 1.8 | 216 | 0 | 0 | 0.102 | 0.936 | 6.058 | 7.823 | 127.8 | 802.7 | Yes |
+| 1.9 | 228 | 0 | 0 | 0.139 | 3.272 | 6.134 | 7.942 | 125.9 | 806.7 | No |
+| 2 | 240 | 0 | 0 | 3.355 | 7.981 | 6.363 | 7.832 | 127.7 | 916.9 | No |
+| 2.1 | 252 | 0 | 0 | 8.854 | 19.596 | 6.597 | 8.144 | 122.8 | 1064.6 | No |
+
+## E4: tensor parallel 1 -> 4 (4 GPUs)
+
+Engine: vLLM 0.30.0. GPUs: 4. Launch settings: `VLLM_TP=4 VLLM_GPU_ID=4,5,6,7`.
+
+| Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| 1 | 200 | 0 | 0 | 0.092 | 0.237 | 2.885 | 4.024 | 248.5 | 118.1 | Yes |
+| 1.5 | 200 | 0 | 0 | 0.090 | 0.189 | 3.432 | 5.389 | 185.6 | 185.2 | Yes |
+| 2 | 240 | 0 | 0 | 0.112 | 0.671 | 3.918 | 5.640 | 177.3 | 260.2 | Yes |
+| 2.5 | 300 | 0 | 0 | 0.116 | 0.733 | 4.318 | 6.721 | 148.8 | 273.7 | Yes |
