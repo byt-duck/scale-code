@@ -298,7 +298,12 @@ def agent_loop(messages: list):
                 continue
 
             handler = TOOL_HANDLERS.get(block.name)
-            output = handler(**block.input) if handler else f"Unknown: {block.name}"
+            try:
+                output = handler(**block.input) if handler else f"Unknown: {block.name}"
+            except Exception as error:
+                # A tool call with wrong or missing arguments must not end the
+                # session: report it to the model so it can retry.
+                output = f"Error: {type(error).__name__}: {error}"
             print(str(output)[:200])
             results.append({"type": "tool_result", "tool_use_id": block.id, "content": output})
 
