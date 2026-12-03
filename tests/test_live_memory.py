@@ -1,4 +1,4 @@
-"""Opt-in live test for the local BGE checkpoint and Nemotron repair loop."""
+"""Opt-in live test for skill-like retrieval and the Nemotron repair loop."""
 
 import json
 import os
@@ -21,7 +21,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / "vllm" / ".env.vllm")
     "set RUN_LIVE_MEMORY_TEST=1 with the local vLLM server running",
 )
 class LiveMemoryTest(unittest.TestCase):
-    def test_store_semantic_search_and_repair(self):
+    def test_store_exact_fetch_and_repair(self):
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
             subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
@@ -58,8 +58,11 @@ class LiveMemoryTest(unittest.TestCase):
                 }],
             )
             memory_id = stored.split()[1]
-            search = json.loads(manager.search_memory("unsafe terminal operations"))
-            self.assertEqual(search["mode"], "hybrid")
+            manager.start_session()
+            fetched = json.loads(manager.get_memory(memory_id))
+            self.assertEqual(fetched["id"], memory_id)
+            search = json.loads(manager.search_memory("needs_approval"))
+            self.assertEqual(search["mode"], "lexical")
             self.assertEqual(search["results"][0]["id"], memory_id)
 
             source.write_text(
@@ -68,14 +71,14 @@ class LiveMemoryTest(unittest.TestCase):
                 "    return command.startswith('rm ')\n",
                 encoding="utf-8",
             )
-            warnings = manager.prepare()
-            record = json.loads(
-                (repo / "mem" / "records" / f"{memory_id}.json").read_text()
-            )
-            self.assertIn(
-                record["status"], {"active", "tombstoned"},
-                msg=f"repair warnings: {warnings}",
-            )
+            warnings, events = manager.reconcile_session()
+            record_path = repo / "mem" / "records" / f"{memory_id}.json"
+            if record_path.exists():
+                record = json.loads(record_path.read_text())
+                self.assertIn(record["status"], {"active", "needs_review"})
+            else:
+                self.assertTrue(any(event["type"] == "deleted" for event in events))
+            self.assertIsInstance(warnings, list)
 
 
 if __name__ == "__main__":

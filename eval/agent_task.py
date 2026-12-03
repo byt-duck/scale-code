@@ -74,7 +74,18 @@ def main():
             messages = [{"role": "user", "content": TASK_MESSAGE.format(entry_point=args.entry_point)}]
             start = time.perf_counter()
             try:
-                loop.agent_loop(messages)
+                outcome = loop.agent_loop(
+                    messages,
+                    policy=loop.AgentRunPolicy(
+                        require_workspace_change=True,
+                        required_paths=("solution.py",),
+                        require_validation=True,
+                        max_model_calls=args.max_turns,
+                    ),
+                )
+                result["harness_outcome"] = loop.to_plain_data(outcome)
+                if outcome.status != "complete":
+                    result["status"] = outcome.status
             except TurnLimit:
                 result["status"] = "turn_limit"
             result["seconds"] = time.perf_counter() - start

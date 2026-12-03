@@ -10,8 +10,10 @@ scale-code/
 │   └── scale-code
 ├── harness/
 │   ├── agent_loop.py
+│   ├── agent_context.py
 │   ├── agent_memory.py
 │   ├── agent_tools.py
+│   ├── tui.py
 │   └── chat_with_nemotron.sh
 ├── starter/
 │   └── baseline_agent_loop.py
@@ -51,20 +53,8 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-The virtual environment contains the Anthropic client plus the CPU-only
-embedding runtime used for project-memory retrieval. vLLM itself runs in
-Docker, and the H100 remains dedicated to vLLM.
-
-Download the pinned embedding checkpoint once:
-
-```bash
-hf download BAAI/bge-small-en-v1.5 \
-  1_Pooling/config.json config.json config_sentence_transformers.json \
-  model.safetensors modules.json sentence_bert_config.json \
-  special_tokens_map.json tokenizer.json tokenizer_config.json vocab.txt \
-  --revision 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a \
-  --local-dir /mnt/scratch/ckpt/BAAI-bge-small-en-v1.5
-```
+The virtual environment contains the Anthropic client and the small utilities
+used by the harness. vLLM itself runs in Docker.
 
 ## Install the `scale-code` command
 
@@ -87,19 +77,27 @@ The directory where you invoke `scale-code` becomes the agent's working director
 
 Persistent project memory is enabled only when this directory is the root of a
 Git repository. The agent stores canonical, cited records in the Git-tracked
-`mem/` directory and keeps its rebuildable SQLite search index inside Git's
-private metadata directory. `mem/MEMORY.md` is generated; use the agent's
-memory tools instead of editing it directly.
+`mem/` directory. `mem/MEMORY.md` is a bounded catalog containing memory IDs,
+subjects, and claims; use the agent's memory tools instead of editing it or the
+record files directly. `get_memory` fetches a complete cited record by ID, and
+the lightweight `search_memory` tool provides deterministic lexical lookup
+when the bounded catalog does not identify the needed entry.
 
-Memory retrieval combines SQLite full-text search with semantic embeddings
-from `BAAI/bge-small-en-v1.5`. The pinned model is expected at:
+Deleting a memory physically removes its JSON record and regenerates the
+catalog. Git remains the audit and recovery mechanism: a committed deletion
+retains the prior record in history, merges normally against an unchanged
+copy, and produces Git's standard modify/delete conflict against a competing
+edit. No memory database or merge-to-main hook is created. A worktree-specific
+lock under Git's private metadata coordinates concurrent record writes.
 
-```text
-/mnt/scratch/ckpt/BAAI-bge-small-en-v1.5
-```
-
-If the embedding model cannot load, the harness reports the problem and falls
-back to lexical search for that process.
+The system context is assembled by `harness/agent_context.py`. At session
+startup it constructs the stable workspace, environment, tool, operating, and
+documentation instructions and injects one validated `mem/MEMORY.md` snapshot.
+That complete system prompt is cached byte-for-byte for the session and resent
+with each stateless API request. Later additions, updates, invalidations, and
+deletions are communicated through compact `<project-memory-event>` messages
+in the conversation trace; the on-disk catalog is still refreshed for future
+sessions. The cached prompt is also used by the context-window estimator.
 
 ## Start vLLM
 
@@ -129,10 +127,18 @@ This checks ordinary chat and a complete structured tool-call round trip through
 ## Chat with the coding agent
 
 ```bash
-./harness/chat_with_nemotron.sh
+scale-code
 ```
 
-The launcher selects `.venv/bin/python` and loads `vllm/.env.vllm` automatically. Manual virtual-environment activation is not required.
+The command opens the Rich terminal interface with a live tool trace, rendered
+Markdown answers, completion status, and transcript saving. Type `:help` inside
+the interface to see local commands. Use `scale-code --plain` for the original
+minimal prompt.
+
+The launcher selects `.venv/bin/python` and loads `vllm/.env.vllm`
+automatically. Manual virtual-environment activation is not required.
+
+For a presentation-ready walkthrough, see [`docs/DEMO.md`](docs/DEMO.md).
 
 ## Stop vLLM
 

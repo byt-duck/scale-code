@@ -9,7 +9,6 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import tempfile
 import uuid
@@ -19,18 +18,11 @@ from typing import Any, Callable, Iterator
 
 
 SCHEMA_VERSION = 1
-INDEX_SCHEMA_VERSION = "1"
-DEFAULT_EMBEDDING_MODEL = "/mnt/scratch/ckpt/BAAI-bge-small-en-v1.5"
-DEFAULT_EMBEDDING_MODEL_ID = "BAAI/bge-small-en-v1.5"
-DEFAULT_EMBEDDING_REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
-DEFAULT_EMBEDDING_DIMENSION = 384
-QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
 SUMMARY_TOKEN_BUDGET = int(os.environ.get("MEMORY_SUMMARY_TOKENS", "2000"))
 SUMMARY_CHARS_PER_TOKEN = float(os.environ.get("CHARS_PER_TOKEN_ESTIMATE", "3.0"))
 REPAIR_MAX_ROUNDS = int(os.environ.get("MEMORY_REPAIR_MAX_ROUNDS", "4"))
 REPAIR_MAX_TOKENS = int(os.environ.get("MEMORY_REPAIR_MAX_TOKENS", "2000"))
-RRF_K = 60
-RETRIEVER_CANDIDATES = 20
+MAX_SESSION_EVENTS = 20
 
 
 MEMORY_TOOLS = [
@@ -71,11 +63,23 @@ MEMORY_TOOLS = [
         },
     },
     {
+        "name": "get_memory",
+        "description": (
+            "Fetch one complete, currently verified project-memory record by "
+            "the ID shown in the injected MEMORY.md catalog or search results."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"memory_id": {"type": "string"}},
+            "required": ["memory_id"],
+        },
+    },
+    {
         "name": "search_memory",
         "description": (
-            "Search verified project memories using exact text and semantic "
-            "meaning. Use this when the injected summary suggests relevant "
-            "knowledge or when prior project decisions may help."
+            "Search current verified project-memory descriptors using exact "
+            "words, paths, symbols, and phrases. Use this only when the "
+            "injected catalog does not identify the needed memory."
         ),
         "input_schema": {
             "type": "object",
@@ -123,8 +127,8 @@ MEMORY_TOOLS = [
     {
         "name": "delete_memory",
         "description": (
-            "Tombstone a project memory that current repository evidence no "
-            "longer supports."
+            "Delete a project memory that current repository evidence no "
+            "longer supports. Git preserves its history."
         ),
         "input_schema": {
             "type": "object",
@@ -209,18 +213,6 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _semantic_text(record: dict[str, Any]) -> str:
-    return (
-        f"Subject: {record['subject'].strip()}\n"
-        f"Claim: {record['claim'].strip()}\n"
-        f"Reason: {record['reason'].strip()}"
-    )
-
-
-def _semantic_hash(record: dict[str, Any]) -> str:
-    return _sha256_bytes(_semantic_text(record).encode("utf-8"))
-
-
 def _normalized_claim(value: str) -> str:
     return " ".join(value.casefold().split())
 
@@ -237,32 +229,8 @@ def _plain(value: Any) -> Any:
     return str(value)
 
 
-class SentenceTransformerEmbedder:
-    """Lazy CPU-only wrapper around the pinned local BGE checkpoint."""
-
-    def __init__(self, model_path: Path, threads: int = 8):
-        import torch
-        from sentence_transformers import SentenceTransformer
-
-        torch.set_num_threads(max(1, threads))
-        self.model = SentenceTransformer(
-            str(model_path), device="cpu", local_files_only=True
-        )
-
-    def encode_documents(self, texts: list[str]):
-        return self.model.encode(
-            texts,
-            normalize_embeddings=True,
-            convert_to_numpy=True,
-            show_progress_bar=False,
-        )
-
-    def encode_query(self, query: str):
-        return self.encode_documents([QUERY_INSTRUCTION + query])[0]
-
-
 class MemoryManager:
-    """Canonical record store plus rebuildable lexical/vector retrieval index."""
+    """Canonical, Git-aware record store with skill-like retrieval."""
 
     def __init__(
         self,
@@ -270,7 +238,6 @@ class MemoryManager:
         *,
         client: Any | None = None,
         model: str | None = None,
-        embedder_factory: Callable[[], Any] | None = None,
     ):
         self.workdir = workdir.resolve()
         self.client = client
@@ -278,9 +245,9 @@ class MemoryManager:
         self.enabled = False
         self.disabled_reason = ""
         self.warning_messages: list[str] = []
-        self.embedding_warning = ""
-        self._embedding_load_attempted = False
-        self._embedder = None
+        self._session_records: dict[str, dict[str, Any]] | None = None
+        self._pending_deletion_reasons: dict[str, str] = {}
+        self._session_conflicts: tuple[str, ...] = ()
 
         root = self._git_output("rev-parse", "--show-toplevel")
         if not root:
@@ -303,26 +270,7 @@ class MemoryManager:
         self.records_dir = self.memory_dir / "records"
         self.summary_path = self.memory_dir / "MEMORY.md"
         private_dir = self.git_dir / "scale-code"
-        self.index_path = private_dir / "memory.sqlite3"
         self.lock_path = private_dir / "memory.lock"
-        self.embedding_model_path = Path(
-            os.environ.get("MEMORY_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
-        )
-        self.embedding_model_id = os.environ.get(
-            "MEMORY_EMBEDDING_MODEL_ID", DEFAULT_EMBEDDING_MODEL_ID
-        )
-        self.embedding_revision = os.environ.get(
-            "MEMORY_EMBEDDING_REVISION", DEFAULT_EMBEDDING_REVISION
-        )
-        self.embedding_dimension = int(
-            os.environ.get("MEMORY_EMBEDDING_DIMENSION", str(DEFAULT_EMBEDDING_DIMENSION))
-        )
-        self.embedding_threads = int(os.environ.get("MEMORY_EMBEDDING_THREADS", "8"))
-        self._embedder_factory = embedder_factory or (
-            lambda: SentenceTransformerEmbedder(
-                self.embedding_model_path, self.embedding_threads
-            )
-        )
         self.enabled = True
 
     @property
@@ -334,6 +282,7 @@ class MemoryManager:
             return {}
         return {
             "store_memory": self.store_memory,
+            "get_memory": self.get_memory,
             "search_memory": self.search_memory,
             "update_memory": self.update_memory,
             "delete_memory": self.delete_memory,
@@ -504,7 +453,7 @@ class MemoryManager:
         header = (
             "# Project Memory\n\n"
             "Generated from verified records in `mem/records/`. Do not edit this "
-            "file directly. Use `search_memory` for citations and details.\n\n"
+            "file directly. Use `get_memory` for citations and full details.\n\n"
         )
         budget = max(512, int(SUMMARY_TOKEN_BUDGET * SUMMARY_CHARS_PER_TOKEN))
         chunks = [header]
@@ -526,214 +475,33 @@ class MemoryManager:
     def _regenerate_summary(self, records: list[dict[str, Any]] | None = None) -> None:
         if not self.memory_dir.exists():
             return
-        if any(path == "mem/MEMORY.md" or path.startswith("mem/") for path in self._git_conflicts()):
+        if any(
+            path == "mem/MEMORY.md" or path.startswith("mem/")
+            for path in self._git_conflicts()
+        ):
             self.warning_messages.append(
                 "Memory summary not regenerated because mem/ has unresolved Git conflicts"
             )
             return
-        self._atomic_text(self.summary_path, self._summary_text(records or self._load_records()))
+        selected = records if records is not None else self._load_records()
+        self._atomic_text(self.summary_path, self._summary_text(selected))
 
     def summary(self) -> str:
         if not self.enabled or not self.summary_path.is_file():
             return ""
+        if any(
+            path == "mem/MEMORY.md" or path.startswith("mem/")
+            for path in self._git_conflicts()
+        ):
+            return (
+                "# Project Memory\n\n"
+                "_Project memory has unresolved Git conflicts. Do not rely on "
+                "the catalog until those conflicts are resolved._\n"
+            )
         try:
             return self.summary_path.read_text(encoding="utf-8")
         except OSError:
             return ""
-
-    def _load_embedder(self):
-        if self._embedding_load_attempted:
-            return self._embedder
-        self._embedding_load_attempted = True
-        try:
-            self._embedder = self._embedder_factory()
-        except Exception as error:
-            self.embedding_warning = (
-                f"Semantic memory unavailable ({type(error).__name__}: {error}); "
-                "using lexical search only"
-            )
-            self._embedder = None
-        return self._embedder
-
-    def _connect(self) -> sqlite3.Connection:
-        self.index_path.parent.mkdir(parents=True, exist_ok=True)
-        for attempt in range(2):
-            connection = sqlite3.connect(self.index_path)
-            connection.row_factory = sqlite3.Row
-            try:
-                connection.execute("PRAGMA journal_mode=WAL")
-                connection.execute(
-                    "CREATE TABLE IF NOT EXISTS metadata "
-                    "(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
-                )
-                connection.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS memories (
-                        id TEXT PRIMARY KEY,
-                        status TEXT NOT NULL,
-                        subject TEXT NOT NULL,
-                        claim TEXT NOT NULL,
-                        reason TEXT NOT NULL,
-                        citations_text TEXT NOT NULL,
-                        semantic_hash TEXT NOT NULL,
-                        embedding BLOB,
-                        embedding_dim INTEGER,
-                        record_hash TEXT NOT NULL
-                    )
-                    """
-                )
-                connection.execute(
-                    """
-                    CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
-                        id UNINDEXED, subject, claim, reason, citations
-                    )
-                    """
-                )
-                return connection
-            except sqlite3.DatabaseError:
-                connection.close()
-                if attempt:
-                    raise
-                timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-                backup = self.index_path.with_name(
-                    f"{self.index_path.name}.corrupt-{timestamp}"
-                )
-                if self.index_path.exists():
-                    self.index_path.replace(backup)
-                for suffix in ("-wal", "-shm"):
-                    self.index_path.with_name(self.index_path.name + suffix).unlink(
-                        missing_ok=True
-                    )
-                self.warning_messages.append(
-                    f"Rebuilt corrupt memory index; old file saved as {backup.name}"
-                )
-        raise RuntimeError("Could not initialize memory index")
-
-    def _record_hash(self, record: dict[str, Any]) -> str:
-        payload = json.dumps(record, sort_keys=True, separators=(",", ":"))
-        return _sha256_bytes(payload.encode("utf-8"))
-
-    def _sync_index(self) -> None:
-        if not self.enabled:
-            return
-        records = self._load_records()
-        with self._connect() as connection:
-            metadata = dict(connection.execute("SELECT key, value FROM metadata"))
-            embedding_identity = f"{self.embedding_model_id}@{self.embedding_revision}"
-            reset_embeddings = (
-                metadata.get("schema") != INDEX_SCHEMA_VERSION
-                or metadata.get("embedding_identity") != embedding_identity
-                or metadata.get("embedding_dimension") != str(self.embedding_dimension)
-            )
-            if reset_embeddings:
-                connection.execute("UPDATE memories SET embedding = NULL, embedding_dim = NULL")
-
-            existing = {
-                row["id"]: row
-                for row in connection.execute(
-                    "SELECT id, semantic_hash, embedding, embedding_dim, record_hash FROM memories"
-                )
-            }
-            current_ids = {record["id"] for record in records}
-            for stale_id in set(existing) - current_ids:
-                connection.execute("DELETE FROM memories WHERE id = ?", (stale_id,))
-
-            active_needing_embeddings = []
-            for record in records:
-                if record.get("status") != "active":
-                    continue
-                old = existing.get(record["id"])
-                if (
-                    not old
-                    or old["semantic_hash"] != _semantic_hash(record)
-                    or old["embedding"] is None
-                    or old["embedding_dim"] != self.embedding_dimension
-                    or reset_embeddings
-                ):
-                    active_needing_embeddings.append(record)
-
-            embedded: dict[str, bytes] = {}
-            embedder = self._load_embedder() if active_needing_embeddings else self._embedder
-            if active_needing_embeddings and embedder is not None:
-                try:
-                    vectors = embedder.encode_documents(
-                        [_semantic_text(record) for record in active_needing_embeddings]
-                    )
-                    for record, vector in zip(active_needing_embeddings, vectors):
-                        import numpy as np
-
-                        array = np.asarray(vector, dtype=np.float32)
-                        if array.shape != (self.embedding_dimension,):
-                            raise ValueError(
-                                f"Expected {self.embedding_dimension} embedding dimensions, "
-                                f"got {array.shape}"
-                            )
-                        embedded[record["id"]] = array.tobytes()
-                except Exception as error:
-                    self.embedding_warning = (
-                        f"Semantic indexing failed ({type(error).__name__}: {error}); "
-                        "using lexical search only"
-                    )
-
-            connection.execute("DELETE FROM memory_fts")
-            for record in records:
-                citations_text = " ".join(
-                    " ".join(
-                        part for part in (citation.get("path"), citation.get("symbol")) if part
-                    )
-                    for citation in record.get("citations", [])
-                )
-                old = existing.get(record["id"])
-                embedding = embedded.get(record["id"])
-                embedding_dim = self.embedding_dimension if embedding is not None else None
-                if embedding is None and old and old["semantic_hash"] == _semantic_hash(record):
-                    embedding = old["embedding"]
-                    embedding_dim = old["embedding_dim"]
-                connection.execute(
-                    """
-                    INSERT INTO memories(
-                        id, status, subject, claim, reason, citations_text,
-                        semantic_hash, embedding, embedding_dim, record_hash
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        status=excluded.status, subject=excluded.subject,
-                        claim=excluded.claim, reason=excluded.reason,
-                        citations_text=excluded.citations_text,
-                        semantic_hash=excluded.semantic_hash,
-                        embedding=excluded.embedding,
-                        embedding_dim=excluded.embedding_dim,
-                        record_hash=excluded.record_hash
-                    """,
-                    (
-                        record["id"], record.get("status", "needs_review"),
-                        record.get("subject", ""), record.get("claim", ""),
-                        record.get("reason", ""), citations_text,
-                        _semantic_hash(record), embedding, embedding_dim,
-                        self._record_hash(record),
-                    ),
-                )
-                if record.get("status") == "active":
-                    connection.execute(
-                        "INSERT INTO memory_fts(id, subject, claim, reason, citations) "
-                        "VALUES (?, ?, ?, ?, ?)",
-                        (
-                            record["id"], record["subject"], record["claim"],
-                            record["reason"], citations_text,
-                        ),
-                    )
-
-            values = {
-                "schema": INDEX_SCHEMA_VERSION,
-                "branch": self._branch(),
-                "head": self._head(),
-                "embedding_identity": embedding_identity,
-                "embedding_dimension": str(self.embedding_dimension),
-            }
-            connection.executemany(
-                "INSERT INTO metadata(key, value) VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                values.items(),
-            )
 
     def _citation_is_current(self, citation: dict[str, Any]) -> bool:
         try:
@@ -763,7 +531,7 @@ class MemoryManager:
         ]
 
     def prepare(self) -> list[str]:
-        """Quarantine stale records, repair them, then refresh summary and index."""
+        """Quarantine stale records, repair them, then refresh the disk catalog."""
         if not self.enabled:
             return []
         self.warning_messages = []
@@ -783,9 +551,6 @@ class MemoryManager:
                     )
         with self._lock():
             self._regenerate_summary()
-            self._sync_index()
-        if self.embedding_warning:
-            self.warning_messages.append(self.embedding_warning)
         return list(dict.fromkeys(self.warning_messages))
 
     def _maintenance_read(self, path: str, offset: int = 0, limit: int = 200) -> str:
@@ -816,14 +581,10 @@ class MemoryManager:
             reason = str(arguments.get("tombstone_reason", "")).strip()
             if not reason:
                 raise ValueError("tombstone_reason is required")
-            record["status"] = "tombstoned"
-            record["tombstone_reason"] = reason
-            record["updated_at"] = _utc_now()
-            record["verified_at"] = _utc_now()
-            record["verified_head"] = self._head()
             with self._lock():
-                self._write_record(record)
-            return "Memory tombstoned"
+                self._record_path(record["id"]).unlink()
+            self._pending_deletion_reasons[record["id"]] = reason
+            return f"Memory deleted: {reason}"
         if action not in {"keep", "update"}:
             raise ValueError(f"Unsupported resolution: {action}")
         subject = str(arguments.get("subject", record.get("subject", ""))).strip()
@@ -986,9 +747,7 @@ class MemoryManager:
                 }
                 self._write_record(record)
                 self._regenerate_summary()
-                self._sync_index()
-            mode = "hybrid" if self._embedder is not None else "lexical-only"
-            return f"Stored {record['id']} ({mode} index)"
+            return f"Stored {record['id']}"
         except Exception as error:
             return f"Error: {error}"
 
@@ -1022,124 +781,247 @@ class MemoryManager:
             with self._lock():
                 self._write_record(record)
                 self._regenerate_summary()
-                self._sync_index()
             return f"Updated {memory_id}"
         except Exception as error:
             return f"Error: {error}"
 
     def delete_memory(self, memory_id: str, reason: str) -> str:
         try:
-            if not reason.strip():
+            reason = reason.strip()
+            if not reason:
                 raise ValueError("reason must be non-empty")
-            record = self._load_record(memory_id)
-            record.update(
-                {
-                    "status": "tombstoned",
-                    "tombstone_reason": reason.strip(),
-                    "updated_at": _utc_now(),
-                    "verified_at": _utc_now(),
-                    "verified_head": self._head(),
-                }
-            )
+            path = self._record_path(memory_id)
             with self._lock():
-                self._write_record(record)
+                if not path.is_file():
+                    raise ValueError(f"Unknown memory: {memory_id}")
+                self._load_record(memory_id)
+                path.unlink()
                 self._regenerate_summary()
-                self._sync_index()
-            return f"Tombstoned {memory_id}"
+            self._pending_deletion_reasons[memory_id] = reason
+            return f"Deleted {memory_id}: {reason}"
         except Exception as error:
             return f"Error: {error}"
 
-    def _fts_query(self, query: str) -> str:
-        terms = re.findall(r"[\w./:-]+", query, flags=re.UNICODE)
-        return " OR ".join('"' + term.replace('"', '""') + '"' for term in terms[:20])
+    def get_memory(self, memory_id: str) -> str:
+        """Return one complete record after repeating freshness validation."""
+        try:
+            self.prepare()
+            record = self._load_record(memory_id)
+            if record.get("status") != "active":
+                raise ValueError(
+                    f"Memory {memory_id} is {record.get('status')} and cannot be used"
+                )
+            if not all(self._citation_is_current(item) for item in record["citations"]):
+                raise ValueError(f"Memory {memory_id} has stale citations")
+            return json.dumps(record, ensure_ascii=False, indent=2)
+        except Exception as error:
+            return f"Error: {error}"
+
+    @staticmethod
+    def _lexical_fields(record: dict[str, Any]) -> dict[str, str]:
+        citations = " ".join(
+            " ".join(
+                value
+                for value in (
+                    str(citation.get("path", "")),
+                    str(citation.get("symbol", "") or ""),
+                )
+                if value
+            )
+            for citation in record.get("citations", [])
+        )
+        return {
+            "subject": record.get("subject", ""),
+            "citations": citations,
+            "claim": record.get("claim", ""),
+            "reason": record.get("reason", ""),
+        }
 
     def search_memory(self, query: str, limit: int = 5) -> str:
+        """Return compact descriptors ranked by deterministic lexical overlap."""
         try:
-            query = query.strip()
+            query = " ".join(query.strip().casefold().split())
             if not query:
                 raise ValueError("query must be non-empty")
             limit = max(1, min(int(limit), 10))
             self.prepare()
-            lexical: list[str] = []
-            semantic: list[str] = []
-            with self._connect() as connection:
-                fts_query = self._fts_query(query)
-                if fts_query:
-                    lexical = [
-                        row["id"]
-                        for row in connection.execute(
-                            "SELECT id FROM memory_fts WHERE memory_fts MATCH ? "
-                            "ORDER BY bm25(memory_fts) LIMIT ?",
-                            (fts_query, RETRIEVER_CANDIDATES),
-                        )
-                    ]
-                embedder = self._load_embedder()
-                if embedder is not None:
-                    try:
-                        import numpy as np
-
-                        query_vector = np.asarray(
-                            embedder.encode_query(query), dtype=np.float32
-                        )
-                        if query_vector.shape != (self.embedding_dimension,):
-                            raise ValueError(
-                                f"Expected {self.embedding_dimension} query dimensions, "
-                                f"got {query_vector.shape}"
-                            )
-                        rows = connection.execute(
-                            "SELECT id, embedding, embedding_dim FROM memories "
-                            "WHERE status='active' AND embedding IS NOT NULL"
-                        )
-                        scores = []
-                        for row in rows:
-                            if row["embedding_dim"] != self.embedding_dimension:
-                                continue
-                            vector = np.frombuffer(row["embedding"], dtype=np.float32)
-                            scores.append((float(np.dot(query_vector, vector)), row["id"]))
-                        scores.sort(reverse=True)
-                        semantic = [item[1] for item in scores[:RETRIEVER_CANDIDATES]]
-                    except Exception as error:
-                        self.embedding_warning = (
-                            f"Semantic query failed ({type(error).__name__}: {error}); "
-                            "using lexical search only"
-                        )
-
-            fused: dict[str, float] = {}
-            sources: dict[str, set[str]] = {}
-            for source, ranking in (("lexical", lexical), ("semantic", semantic)):
-                for rank, memory_id in enumerate(ranking, start=1):
-                    fused[memory_id] = fused.get(memory_id, 0.0) + 1.0 / (RRF_K + rank)
-                    sources.setdefault(memory_id, set()).add(source)
-            records = {record["id"]: record for record in self._load_records()}
-            output = []
-            for memory_id, _ in sorted(
-                fused.items(), key=lambda item: (-item[1], item[0])
-            ):
-                record = records.get(memory_id)
-                if not record or record.get("status") != "active":
+            terms = set(re.findall(r"[\w./:-]+", query, flags=re.UNICODE))
+            ranked = []
+            for record in self._load_records():
+                if record.get("status") != "active":
                     continue
                 if not all(self._citation_is_current(item) for item in record["citations"]):
                     continue
-                output.append(
-                    {
-                        "id": memory_id,
-                        "subject": record["subject"],
-                        "claim": record["claim"],
-                        "reason": record["reason"],
-                        "citations": record["citations"],
-                        "matched_by": sorted(sources.get(memory_id, set())),
-                    }
+                fields = {
+                    name: " ".join(value.casefold().split())
+                    for name, value in self._lexical_fields(record).items()
+                }
+                matched = {
+                    name: {term for term in terms if term in text}
+                    for name, text in fields.items()
+                }
+                covered = set().union(*matched.values()) if matched else set()
+                exact = any(query in text for text in fields.values())
+                if not exact and not covered:
+                    continue
+                matched_fields = [
+                    name for name in ("subject", "citations", "claim", "reason")
+                    if matched[name] or query in fields[name]
+                ]
+                score = (
+                    int(exact),
+                    len(covered),
+                    len(matched["subject"]),
+                    len(matched["citations"]),
+                    len(matched["claim"]),
+                    len(matched["reason"]),
                 )
-                if len(output) >= limit:
-                    break
-            mode = "hybrid" if semantic else "lexical-only"
-            payload = {"mode": mode, "query": query, "results": output}
-            if mode == "lexical-only" and self.embedding_warning:
-                payload["warning"] = self.embedding_warning
+                ranked.append((score, record["id"], matched_fields, record))
+
+            ranked.sort(key=lambda item: tuple(-part for part in item[0]) + (item[1],))
+            results = [
+                {
+                    "id": record["id"],
+                    "subject": record["subject"],
+                    "claim": record["claim"],
+                    "matched_fields": matched_fields,
+                }
+                for _, _, matched_fields, record in ranked[:limit]
+            ]
             return json.dumps(
-                payload,
+                {"mode": "lexical", "query": query, "results": results},
                 ensure_ascii=False,
                 indent=2,
             )
         except Exception as error:
             return f"Error: {error}"
+
+    def _session_snapshot(self) -> dict[str, dict[str, Any]]:
+        return {
+            record["id"]: {
+                "status": record.get("status", "needs_review"),
+                "subject": record.get("subject", ""),
+                "claim": record.get("claim", ""),
+                "reason": record.get("reason", ""),
+                "tombstone_reason": record.get("tombstone_reason"),
+            }
+            for record in self._load_records()
+        }
+
+    def start_session(self) -> list[str]:
+        """Validate disk state and freeze the baseline used for delta events."""
+        if not self.enabled:
+            return []
+        warnings = self.prepare()
+        self._session_records = self._session_snapshot()
+        self._session_conflicts = tuple(sorted(
+            path for path in self._git_conflicts()
+            if path == "mem/MEMORY.md" or path.startswith("mem/")
+        ))
+        # Startup repair is reflected in the snapshot itself; there is no older
+        # in-session catalog to supersede.
+        self._pending_deletion_reasons.clear()
+        return warnings
+
+    def reconcile_session(self) -> tuple[list[str], list[dict[str, str]]]:
+        """Refresh disk state and describe changes relative to the last trace."""
+        if not self.enabled:
+            return [], []
+        if self._session_records is None:
+            return self.start_session(), []
+        warnings = self.prepare()
+        conflicts = tuple(sorted(
+            path for path in self._git_conflicts()
+            if path == "mem/MEMORY.md" or path.startswith("mem/")
+        ))
+        if conflicts:
+            changed = conflicts != self._session_conflicts
+            self._session_conflicts = conflicts
+            if not changed:
+                return warnings, []
+            return warnings, [{
+                "type": "conflict",
+                "message": (
+                    "Project memory has unresolved Git conflicts. Treat the "
+                    "session-start catalog as potentially stale and use current "
+                    "memory tools only after the conflicts are resolved."
+                ),
+            }]
+
+        conflict_resolved = bool(self._session_conflicts)
+        self._session_conflicts = ()
+
+        previous = self._session_records
+        current = self._session_snapshot()
+        events: list[dict[str, str]] = []
+        if conflict_resolved:
+            events.append({
+                "type": "conflict_resolved",
+                "message": (
+                    "Project-memory Git conflicts were resolved; current tools "
+                    "are authoritative."
+                ),
+            })
+        for memory_id in sorted(set(previous) | set(current)):
+            old = previous.get(memory_id)
+            new = current.get(memory_id)
+            if old is None and new is not None and new["status"] == "active":
+                events.append({
+                    "type": "added",
+                    "id": memory_id,
+                    "claim": new["claim"],
+                })
+            elif old is not None and new is None:
+                events.append({
+                    "type": "deleted",
+                    "id": memory_id,
+                    "reason": self._pending_deletion_reasons.pop(
+                        memory_id,
+                        "The canonical record was removed from this worktree.",
+                    ),
+                })
+            elif new is not None and new["status"] != "active":
+                if old is None or old["status"] == "active":
+                    events.append({
+                        "type": "invalidated",
+                        "id": memory_id,
+                        "reason": (
+                            new.get("tombstone_reason")
+                            if new.get("status") == "tombstoned"
+                            else "Citation validation failed; this record requires review."
+                        ) or "Record requires review.",
+                    })
+            elif old is not None and new is not None and (
+                old["status"] != new["status"]
+                or old["subject"] != new["subject"]
+                or old["claim"] != new["claim"]
+                or old["reason"] != new["reason"]
+            ):
+                events.append({
+                    "type": "updated",
+                    "id": memory_id,
+                    "claim": new["claim"],
+                })
+
+        self._session_records = current
+        if len(events) > MAX_SESSION_EVENTS:
+            events = [{
+                "type": "catalog_stale",
+                "message": (
+                    f"{len(events)} project memories changed. Treat the session-start "
+                    "catalog as stale and use search_memory/get_memory for current records."
+                ),
+            }]
+        return warnings, events
+
+    def acknowledge_traced_changes(self, memory_ids: set[str]) -> None:
+        """Avoid duplicating changes already visible in primary tool-call history."""
+        if not self.enabled or self._session_records is None or not memory_ids:
+            return
+        current = self._session_snapshot()
+        for memory_id in memory_ids:
+            self._pending_deletion_reasons.pop(memory_id, None)
+            if memory_id in current:
+                self._session_records[memory_id] = current[memory_id]
+            else:
+                self._session_records.pop(memory_id, None)

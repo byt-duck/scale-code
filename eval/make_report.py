@@ -7,11 +7,14 @@ from pathlib import Path
 
 RUNS = [
     ("test_bare_bf16", "Bare model, one call, no tools (BF16)"),
+    ("test_agent_bf16_repaired", "Agent with completion gate (BF16)"),
     ("test_agent_bf16", "Agent with tools (BF16)"),
     ("test_agent_bf16_unfixed", "Agent with tools, before the tool-error fix (BF16)"),
     ("test_agent_fp8", "Agent with tools (FP8 weights)"),
 ]
 PAIRS = [
+    ("test_agent_bf16_repaired", "test_bare_bf16", "Repaired agent vs bare model (both BF16)"),
+    ("test_agent_bf16_repaired", "test_agent_bf16", "Completion gate: repaired vs original agent (both BF16)"),
     ("test_agent_bf16", "test_bare_bf16", "Application layer: agent vs bare model (both BF16)"),
     ("test_agent_fp8", "test_agent_bf16", "Quantization: agent on FP8 vs agent on BF16"),
     ("test_agent_bf16", "test_agent_bf16_unfixed", "Tool-error fix: agent after vs before (both BF16)"),

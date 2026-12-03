@@ -12,7 +12,11 @@ from pathlib import Path
 TOOLS = [
     {
         "name": "bash",
-        "description": "Run a shell command.",
+        "description": (
+            "Run a shell command for execution and repository operations. "
+            "Do not use this to view, create, or edit file contents; use "
+            "read_file, write_file, or edit_file instead."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {"command": {"type": "string"}},
@@ -22,8 +26,9 @@ TOOLS = [
     {
         "name": "read_file",
         "description": (
-            "Read file contents, optionally selecting a line range with a "
-            "zero-based offset and line limit."
+            "View file contents, optionally selecting a line range with a "
+            "zero-based offset and line limit. You do not have access to "
+            "str_replace_editor; use read_file whenever you need to view a file."
         ),
         "input_schema": {
             "type": "object",
@@ -37,7 +42,11 @@ TOOLS = [
     },
     {
         "name": "write_file",
-        "description": "Write content to a file.",
+        "description": (
+            "Create a file or completely overwrite one with the supplied "
+            "content. You do not have access to str_replace_editor; use "
+            "write_file for new files and complete rewrites."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
@@ -49,7 +58,11 @@ TOOLS = [
     },
     {
         "name": "edit_file",
-        "description": "Replace exact text in a file once.",
+        "description": (
+            "Surgically edit a file by replacing one exact old_text match. "
+            "You do not have access to str_replace_editor; use edit_file for "
+            "precise changes to existing files."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
@@ -94,7 +107,10 @@ def run_bash(command: str, *, workdir: Path) -> str:
             timeout=120,
         )
         output = (result.stdout + result.stderr).strip()
-        return output if output else "(no output)"
+        if result.returncode != 0:
+            detail = output if output else "(no output)"
+            return f"Error: command exited with status {result.returncode}\n{detail}"
+        return output if output else "Command completed successfully (no output)"
     except subprocess.TimeoutExpired:
         return "Error: Timeout (120s)"
     except (FileNotFoundError, OSError) as error:
