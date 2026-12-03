@@ -37,9 +37,10 @@ Each row of the first table is the highest tested rate that meets the SLO.
 | AB | async scheduling on -> off (switches off a default; diagnostic only) | 1 | no | 8 | none | - | - | - | - |
 | U | GPU memory utilization 0.90 -> 0.95 | 1 | no | 8 | 1 | 454.4 | 0.218 | 9.340 | 107.1 |
 | RR4 | 4 replicas of A (one per GPU) behind round-robin dispatch | 4 | no | 7 | 4.4 | 491.0 | 0.170 | 9.322 | 107.3 |
-| B2 | SGLang with the radix (prefix) cache off, which re-enables its overlap schedule (one change from B, two from A; diagnostic) | 1 | no | 3 | none | - | - | - | - |
+| B2 | SGLang with the radix (prefix) cache off, which re-enables its overlap schedule (one change from B, two from A; diagnostic) (stopped early at user request) | 1 | no | 4 | none | - | - | - | - |
 | Y2 | MXFP8 weights, repeat of Y at finer rates | 1 | yes | 6 | 1.8 | 802.7 | 0.936 | 7.823 | 127.8 |
-| E4 | tensor parallel 1 -> 4 (4 GPUs) | 4 | no | 4 | 2.5 | 273.7 | 0.733 | 6.721 | 148.8 |
+| E4 | tensor parallel 1 -> 4 (4 GPUs) (stopped early at user request) | 4 | no | 5 | 2.5 | 273.7 | 0.733 | 6.721 | 148.8 |
+| A4 | none: baseline control with 600 requests per rate (3x the starter minimum) (stopped early at user request) | 1 | no | 1 | 0.9 | 449.0 | 0.337 | 9.477 | 105.5 |
 
 ## A: baseline (max-num-seqs 8, tensor parallel 1, BF16)
 
@@ -543,7 +544,7 @@ Engine: vLLM 0.30.0. GPUs: 4. Launch settings: `four start_vllm.sh servers; BENC
 | 5.6 | 672 | 0 | 0 | 0.109 | 3.212 | 8.978 | 9.828 | 101.8 | 587.5 | No |
 | 6.4 | 768 | 0 | 0 | 0.616 | 7.917 | 9.233 | 10.259 | 97.5 | 645.6 | No |
 
-## B2: SGLang with the radix (prefix) cache off, which re-enables its overlap schedule (one change from B, two from A; diagnostic)
+## B2: SGLang with the radix (prefix) cache off, which re-enables its overlap schedule (one change from B, two from A; diagnostic) (stopped early at user request)
 
 Engine: SGLang 0.5.10.post1. GPUs: 1. Launch settings: `SGLANG_EXTRA_ARGS="--disable-radix-cache"`.
 
@@ -552,6 +553,7 @@ Engine: SGLang 0.5.10.post1. GPUs: 1. Launch settings: `SGLANG_EXTRA_ARGS="--dis
 | 0.4 | 200 | 0 | 0 | 0.101 | 0.525 | 6.611 | 9.947 | 100.5 | 202.9 | No |
 | 0.6 | 200 | 0 | 0 | 0.101 | 0.495 | 7.683 | 10.795 | 92.6 | 274.8 | No |
 | 0.8 | 200 | 0 | 0 | 0.109 | 0.515 | 9.224 | 12.332 | 81.1 | 333.9 | No |
+| 1 | 200 | 0 | 0 | 0.134 | 2.425 | 10.716 | 15.015 | 66.6 | 439.9 | No |
 
 ## Y2: MXFP8 weights, repeat of Y at finer rates
 
@@ -566,7 +568,7 @@ Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `VLLM_EXTRA_ARGS="--quantization 
 | 2 | 240 | 0 | 0 | 3.355 | 7.981 | 6.363 | 7.832 | 127.7 | 916.9 | No |
 | 2.1 | 252 | 0 | 0 | 8.854 | 19.596 | 6.597 | 8.144 | 122.8 | 1064.6 | No |
 
-## E4: tensor parallel 1 -> 4 (4 GPUs)
+## E4: tensor parallel 1 -> 4 (4 GPUs) (stopped early at user request)
 
 Engine: vLLM 0.30.0. GPUs: 4. Launch settings: `VLLM_TP=4 VLLM_GPU_ID=4,5,6,7`.
 
@@ -576,3 +578,12 @@ Engine: vLLM 0.30.0. GPUs: 4. Launch settings: `VLLM_TP=4 VLLM_GPU_ID=4,5,6,7`.
 | 1.5 | 200 | 0 | 0 | 0.090 | 0.189 | 3.432 | 5.389 | 185.6 | 185.2 | Yes |
 | 2 | 240 | 0 | 0 | 0.112 | 0.671 | 3.918 | 5.640 | 177.3 | 260.2 | Yes |
 | 2.5 | 300 | 0 | 0 | 0.116 | 0.733 | 4.318 | 6.721 | 148.8 | 273.7 | Yes |
+| 3 | 360 | 0 | 0 | 0.215 | 2.880 | 4.537 | 5.984 | 167.1 | 332.3 | No |
+
+## A4: none: baseline control with 600 requests per rate (3x the starter minimum) (stopped early at user request)
+
+Engine: vLLM 0.30.0. GPUs: 1. Launch settings: `defaults`.
+
+| Offered rate (req/s) | Completed | Failed | Timed out | p50 TTFT (s) | p95 TTFT (s) | p50 TPOT (ms) | p95 TPOT (ms) | p95 speed (tokens/s/user) | Throughput (tokens/s/GPU) | Meets SLO |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| 0.9 | 600 | 0 | 0 | 0.083 | 0.337 | 7.353 | 9.477 | 105.5 | 449.0 | Yes |
