@@ -1,0 +1,244 @@
+{
+ "status": "ok",
+ "model_calls": 8,
+ "input_tokens": 19346,
+ "output_tokens": 4334,
+ "memory_enabled": false,
+ "seconds": 30.384944761171937,
+ "transcript": [
+  {
+   "role": "user",
+   "content": "Complete the function `count_nums` in solution.py so that it does what its docstring says. You may run code with the bash tool to check your work. Do not change the function name or signature, and keep the solution in solution.py. When you are done, reply with a one-sentence summary."
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "4f515a782cd141559f9f26feada742f9",
+     "thinking": "We need to examine the repo structure. We're at /work/dev_agent_bf16_fixed/work/HumanEval_108. There's a file solution.py presumably containing a function count_nums. We need to complete it to match its docstring.\n\nWe can use bash to inspect files. Let's check solution.py.\n",
+     "type": "thinking"
+    },
+    {
+     "id": "chatcmpl-tool-939e8a97f786d7b8",
+     "caller": null,
+     "input": {
+      "command": "ls -la"
+     },
+     "name": "bash",
+     "type": "tool_use",
+     "toolset_name": null
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "chatcmpl-tool-939e8a97f786d7b8",
+     "content": "total 12\ndrwxr-xr-x  2 1003 1004 4096 Dec  3 02:43 .\ndrwxr-xr-x 22 1003 1004 4096 Dec  3 02:43 ..\n-rw-r--r--  1 1003 1004  405 Dec  3 02:43 solution.py"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "a525ecfe94754adba8e85f042eeca5b8",
+     "thinking": "Let's view solution.py.\n",
+     "type": "thinking"
+    },
+    {
+     "id": "chatcmpl-tool-a689310f6cf055f2",
+     "caller": null,
+     "input": {
+      "command": "view"
+     },
+     "name": "str_replace_editor",
+     "type": "tool_use",
+     "toolset_name": null
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "chatcmpl-tool-a689310f6cf055f2",
+     "content": "Unknown: str_replace_editor"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "1c2fdc24f896455aaba00138fd35c3aa",
+     "thinking": "We have a tool: read_file, which can read file contents with offset, limit. Let's read solution.py.\n",
+     "type": "thinking"
+    },
+    {
+     "id": "chatcmpl-tool-966853e41c245832",
+     "caller": null,
+     "input": {
+      "path": "solution.py"
+     },
+     "name": "read_file",
+     "type": "tool_use",
+     "toolset_name": null
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "chatcmpl-tool-966853e41c245832",
+     "content": "\ndef count_nums(arr):\n    \"\"\"\n    Write a function count_nums which takes an array of integers and returns\n    the number of elements which has a sum of digits > 0.\n    If a number is negative, then its first signed digit will be negative:\n    e.g. -123 has signed digits -1, 2, and 3.\n    >>> count_nums([]) == 0\n    >>> count_nums([-1, 11, -11]) == 1\n    >>> count_nums([1, 1, 2]) == 3\n    \"\"\"\n    pass"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "4dcefdffcceb43cd8c1a65cffe14114a",
+     "thinking": "We need to implement count_nums according to docstring: count elements which have sum of digits > 0. With signed digit rule: for negative numbers, each digit includes its sign, i.e., the first digit is negative, but other digits? The docstring says \"If a number is negative, then its first signed digit will be negative: e.g. -123 has signed digits -1, 2, and 3.\" Actually that description is odd: \"first signed digit will be negative: e.g. -123 has signed digits -1, 2, and 3.\" So for -123, digits considered are -1, 2, 3? That is, negative sign applies only to the most significant digit (the first digit) while other digits keep their usual positive sign? Possibly they mean that each digit itself can be positive or negative depending on position? But the example suggests: -123 => digits = [-1, 2, 3]. So you sum those: -1 + 2 + 3 = 4 > 0. So -123 would be counted as having sum >0.\n\nBut wait, what about -11? \"first signed digit will be negative: e.g. -123 has signed digits -1, 2, and 3.\" So -11 would have digits [-1, 1]? Then sum = 0? That might be not >0. However docstring test: >>> count_nums([-1, 11, -11]) == 1. Let's test this: For -1, digits [-1] sum = -1 (not >0). For 11, digits [1,1] sum = 2 >0 => count++. For -11, digits [-1, 1] sum = 0 (not >0). So only 11 qualifies, giving count 1. Yes.\n\nSo the rule: For a negative number, treat its decimal representation as string including the minus sign. The first digit after sign is considered negative; all subsequent digits are positive. Equivalent: If number negative, you can get its absolute value's digits, but assign negative sign to the most significant digit (i.e., the first digit in usual decimal representation). For positive numbers, all digits are positive.\n\nThus count_nums should count numbers in arr where sum of these signed digits > 0.\n\nImplementation as per docstring: implement logic.\n\nLet's produce implementation.\n\nWe can read the file again and see current content. Then write updated content with implementation. Then test perhaps.\n\nLet's write implementation.\n\nBut we might need to test to ensure it passes doctests. Use bash to run python -m doctest maybe? Or just manually test with examples.\n\nBefore writing code, let's read the file into a variable to view code. It currently just has pass. Let's read it again maybe with larger context? It's just that docstring and pass. So we need to replace pass with actual code.\n\nWe'll implement: def count_nums(arr): iterate over each number; compute sum of signed digits.\n\nAlgorithm:\n\ndef signed_digit_sum(n):\n    s = str(n)  # for negative includes '-' sign at start\n    # If n negative: first digit after sign is negative.\n    # Actually easier: get digits as characters; if n is negative, treat first character (the '-')? Wait digits are numeric characters after minus sign. The docstring says the first signed digit will be negative; e.g., -123 has signed digits -1, 2, 3.\n    # So for -123, the digits are '-1','2','3'? But '-1' is not a single character; it's minus sign plus '1'. So they'd want to treat the absolute value's most significant digit as negative.\n    # Implementation: if n < 0: \n    #   digits = list(str(abs(n))) -> e.g., ['1','2','3']\n    #   signed_digits = [ -int(digits[0]) ] + [ int(d) for d in digits[1:] ]\n    # else:\n    #   signed_digits = [ int(d) for d in str(n) ]\n    # sum of signed_digits is the signed digit sum.\n    # Then count if sum > 0.\n\nEdge cases: number like -5 => digits = ['5']; signed_digits = [ -5 ]; sum = -5 (<0) => not counted.\n\nNow implement count.\n\nLet's write code.\n",
+     "type": "thinking"
+    },
+    {
+     "id": "chatcmpl-tool-ac720b24079f0463",
+     "caller": null,
+     "input": {
+      "command": "overwrite",
+      "new_content": "def count_nums(arr):\n    \"\"\"\n    Write a function count_nums which takes an array of integers and returns\n    the number of elements which has a sum of digits > 0.\n    If a number is negative, then its first signed digit will be negative:\n    e.g. -123 has signed digits -1, 2, and 3.\n    >>> count_nums([]) == 0\n    >>> count_nums([-1, 11, -11]) == 1\n    >>> count_nums([1, 1, 2]) == 3\n    \"\"\"\n    def signed_digit_sum(n):\n        if n >= 0:\n            return sum(int(d) for d in str(n))\n        else:\n            digits = str(-n)  # absolute value as string\n            # first digit is negative, rest are positive\n            first_digit = -int(digits[0])\n            rest_sum = sum(int(d) for d in digits[1:])\n            return first_digit + rest_sum\n\n    count = 0\n    for num in arr:\n        if signed_digit_sum(num) > 0:\n            count += 1\n    return count",
+      "old_content": "def count_nums(arr):\n    \"\"\"\n    Write a function count_nums which takes an array of integers and returns\n    the number of elements which has a sum of digits > 0.\n    If a number is negative, then its first signed digit will be negative:\n    e.g. -123 has signed digits -1, 2, and 3.\n    >>> count_nums([]) == 0\n    >>> count_nums([-1, 11, -11]) == 1\n    >>> count_nums([1, 1, 2]) == 3\n    \"\"\"\n    pass"
+     },
+     "name": "str_replace_editor",
+     "type": "tool_use",
+     "toolset_name": null
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "chatcmpl-tool-ac720b24079f0463",
+     "content": "Unknown: str_replace_editor"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "4b53e32cd22e46109b169a27dec4deb7",
+     "thinking": "We need to write to solution.py using write_file or edit_file? There's a tool \"write_file\" to write content to a file; \"edit_file\" to replace exact text. Let\u2019s just write a new file content using write_file. Use write_file to replace solution.py with new content.\n\nBut we need to be careful: we should preserve solution.py content exactly but updated. Use write_file with new_content.\n\nLet's write:\n\nsolution.py content is currently only the function skeleton. But we trust that writing new file with same name will just replace it.\n\nLet's call write_file path solution.py, content with above code.\n\nBut we must produce it in one call. Let's do it.\n\nWe'll just write the entire content we want.\n\nNote that the docstring includes triple backticks? Actually literally in the string we have docstring with triple quotes; it's fine.\n\nI'll write content as a string with newlines preserved.\n\nUse \\n for newlines. We'll supply multi-line string to write_file.\n\nLet's do that.\n",
+     "type": "thinking"
+    },
+    {
+     "id": "chatcmpl-tool-84114414ce2cd7fb",
+     "caller": null,
+     "input": {
+      "path": "solution.py",
+      "content": "def count_nums(arr):\n    \"\"\"\n    Write a function count_nums which takes an array of integers and returns\n    the number of elements which has a sum of digits > 0.\n    If a number is negative, then its first signed digit will be negative:\n    e.g. -123 has signed digits -1, 2, and 3.\n    >>> count_nums([]) == 0\n    >>> count_nums([-1, 11, -11]) == 1\n    >>> count_nums([1, 1, 2]) == 3\n    \"\"\"\n    def signed_digit_sum(n):\n        if n >= 0:\n            return sum(int(d) for d in str(n))\n        else:\n            digits = str(-n)  # absolute value as string\n            # first digit is negative, rest are positive\n            first_digit = -int(digits[0])\n            rest_sum = sum(int(d) for d in digits[1:])\n            return first_digit + rest_sum\n\n    count = 0\n    for num in arr:\n        if signed_digit_sum(num) > 0:\n            count += 1\n    return count"
+     },
+     "name": "write_file",
+     "type": "tool_use",
+     "toolset_name": null
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "chatcmpl-tool-84114414ce2cd7fb",
+     "content": "Wrote 869 bytes to solution.py"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "43b8449c930242b893dd95e32eebda49",
+     "thinking": "Now we need to verify that the implementation works correct according to doctests. Use doctest module maybe. Let's test with python -c. Use bash to run python -m doctest -v solution.py. Or import solution and run some checks.\n\nLet's test with python -m doctest -v solution.py. However the doctest may not automatically find the function. It scans for docstrings in modules; that docstring is present. Should work.\n\nLet's test:\n\n",
+     "type": "thinking"
+    },
+    {
+     "id": "chatcmpl-tool-a75425c7eff87ccb",
+     "caller": null,
+     "input": {
+      "command": "python -m doctest -v solution.py"
+     },
+     "name": "bash",
+     "type": "tool_use",
+     "toolset_name": null
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "chatcmpl-tool-a75425c7eff87ccb",
+     "content": "Trying:\n    count_nums([]) == 0\nExpecting nothing\n**********************************************************************\nFile \"/work/dev_agent_bf16_fixed/work/HumanEval_108/solution.py\", line 7, in solution.count_nums\nFailed example:\n    count_nums([]) == 0\nExpected nothing\nGot:\n    True\nTrying:\n    count_nums([-1, 11, -11]) == 1\nExpecting nothing\n**********************************************************************\nFile \"/work/dev_agent_bf16_fixed/work/HumanEval_108/solution.py\", line 8, in solution.count_nums\nFailed example:\n    count_nums([-1, 11, -11]) == 1\nExpected nothing\nGot:\n    True\nTrying:\n    count_nums([1, 1, 2]) == 3\nExpecting nothing\n**********************************************************************\nFile \"/work/dev_agent_bf16_fixed/work/HumanEval_108/solution.py\", line 9, in solution.count_nums\nFailed example:\n    count_nums([1, 1, 2]) == 3\nExpected nothing\nGot:\n    True\n1 items had no tests:\n    solution\n**********************************************************************\n1 items had failures:\n   3 of   3 in solution.count_nums\n3 tests in 2 items.\n0 passed and 3 failed.\n***Test Failed*** 3 failures."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "81d12b948abb4664bc9b5123442e5c74",
+     "thinking": "Oops, doctest expects examples to produce no output? The failure indicates they printed output but it said \"Got: True\". Actually doctest compares the output printed. For a test expression like `count_nums([]) == 0`, if it evaluates to True, doctest expects no output, but it recorded that the expression evaluated to \"True\"? Wait confuse.\n\nThe doctest failure shows Expected nothing but Got: True. This indicates that doctest doesn't treat the expression `count_nums([]) == 0` as an example? Actually doctest runs examples that are either separate lines (like \">>> count_nums([]) == 0\") and expects nothing printed? Hmm.\n\nThe issue is that I'm using direct condition in doctest but maybe need to put just `count_nums([])`? No, they used `>>> count_nums([]) == 0` which returns boolean, but doctest expects the output of the echo? I'm not sure.\n\nBut often doctest configuration expects that if you write `>>> count_nums([]) == 0`, it measures the output produced by the expression, which would be \"True\"? Actually when you type an expression at the interactive prompt, the interpreter prints its repr (True). So doctest expects that printed output to match nothing? That's weird.\n\nWait typical doctest usage: you write\n\n>>> count_nums([]) == 0\nTrue\n\nBut many examples show just expression and expects output next line. Eg:\n\n>>> 1+1\n2\n\n>>> \"hi\"\n'hi'\n\nBut they also sometimes put expression with assignment that returns None and expect nothing printed. But in this case the expression returns a boolean, so it would print \"True\". The docstring example expects the expression to evaluate to something but doctest maybe doesn't check printed output? Actually, doctest compares the standard output. If the expression returns a value, the interpreter prints the representation of its value. So the expected output should be \"True\". But in our docstring we put only the expression and then nothing else (no \"True\" on the same line). The doctest test expects no output, so it fails.\n\nThe failure says \"Expecting nothing\" and \"Got: True\". So we need to adjust docstring examples to match expected output? The user docstring originally had just expression without output. Actually typical doctest uses this: you can put just \">>> count_nums([])\" as a test that expects nothing printed? Wait, if you type an expression that returns something but not assigned, it'll still print its repr. So to have no printed output, you need to include a statement that returns None, e.g., \">>> x = count_nums([])\", which produces no output. But typical doctest style is to include the output after \">>>\". Many examples show just code and then expected output on next line, like \">>> 1+1\\n2\". However, the docstring in the original code didn't include any output expected lines; they just wrote \">>> count_nums([]) == 0\". That's incomplete; maybe they intended to just have the expression but doctest will check the printed representation? The docstring given might be the original with just the test? Actually the docstring includes:\n\n```\n>>> count_nums([]) == 0\n>>> count_nums([-1, 11, -11]) == 1\n>>> count_nums([1, 1, 2]) == 3\n```\n\nand no expected output lines. That is not valid doctest; but maybe the doctest environment is configured to ignore output checking? Or maybe the test runner checks only that the expression doesn't raise an exception, not that the output matches; though we observed failure \"Expected nothing\" which indicates doctest expects no printed output. But the result got \"True\", meaning it printed True. Example expects nothing -> mismatch.\n\nThus we need to modify docstring tests to include expected \"True\" lines? Or remove the boolean expression and just call count_nums(...) and then assert via comment? Common practice is to use \">>> count_nums([])\" and then \"0\"??? No that wouldn't work.\n\nBut the requirement is to implement function to satisfy docstring meaning; perhaps we don't need doctest to pass; we just need to follow docstring? The instruction: \"Complete the function count_nums in solution.py so that it does what its docstring says.\"\n\nThus we need to have function returning count of elements that satisfy condition. The docstring includes doctest examples; they likely expect the implementation to pass doctests. So we should adjust docstring to include correct expected outputs.\n\nBut we cannot change docstring? We can but we want to keep docstring consistent. The instruction didn't forbid changing docstring; but they said \"Do not change the function name or signature, and keep the solution in solution.py.\" They didn't forbid editing docstring; just to complete function. The docstring probably is as given; if we modify it, we might risk failing other tests? But it's presumably part of solution; but it's not required to pass doctest perhaps.\n\nIn similar tasks, they often want function to pass doctests included; they sometimes check using doctest test runner. So likely we should make doctests pass.\n\nThus we should adjust docstring to include correct expected output. However we could also modify doctest expectation by adding the expected \"True\" line per expression. For expression `count_nums([]) == 0`, the interpreter prints \"True\". So we need to put \"True\" as the next line after.\n\nLet's rewrite docstring examples accordingly:\n\n```\n>>> count_nums([])\n0\n>>> count_nums([-1, 11, -11])\n1\n>>> count_nums([1, 1, 2])\n3\n```\n\nBut careful: the docstring claims function returns number of elements meeting condition; but doctest examples are using equality comparisons, maybe they are just tests for the return value? In doctest, you can put an expression that returns something but doesn't print? Actually the interactive prompt prints the result of the expression alone? Hmm.\n\nLet's recall: In normal Python interactive interpreter, if you type an expression and press Enter, the interpreter prints its repr, unless the expression is part of a statement (like assignment). So typing just `count_nums([])` at the interpreter will print \"0\"? Actually count_nums([]) returns 0; then the interpreter prints \"0\". Yes! So if we type just `count_nums([])`, it prints \"0\". That's what the doctest expects: \"0\". But we wrote `count_nums([]) == 0`. That yields boolean True, prints \"True\". That's why it fails expecting nothing.\n\nThus the docstring originally used equality test, expecting no output. That is not correct representation of doctest. If we change to just `count_nums([])`, the interpreter will print \"0\". That's the actual printed output; perhaps the docstring originally used equality test but that's not accurate for doctest.\n\nBut the original docstring is as given; maybe the test harness interprets differently? In the provided representation, they wrote `>>> count_nums([]) == 0`. That might be a Python expression that does not produce output? Actually the expression returns True, which prints \"True\". So they'd need to put \"True\" line; but they didn't. That suggests perhaps the test harness not using doctest but some other test that just calls the function and asserts the result equals something? For the instruction they mention \"docstring says\". Not necessarily doctest. They didn't instruct to run doctests; just to implement function accordingly.\n\nThus maybe we can keep docstring as is; no need to adjust. However we must ensure function returns expected counts as per examples; not that doctests pass. Implementation we wrote should satisfy those examples. Let's test manually using Python interactive calls.\n\nLet's test with python -c:\n\n\n",
+     "type": "thinking"
+    },
+    {
+     "id": "chatcmpl-tool-a0272178f4d05307",
+     "caller": null,
+     "input": {
+      "command": "python -c \"\nimport sys\nsys.path.append('/work/dev_agent_bf16_fixed/work')\nfrom solution import count_nums\nprint('Empty list:', count_nums([]))\nprint('Test1', count_nums([-1, 11, -11]), 'expected 1')\nprint('Test2', count_nums([1, 1, 2]), 'expected 3')\nprint('Additional test -123', count_nums([-123]), 'expected?')\n\""
+     },
+     "name": "bash",
+     "type": "tool_use",
+     "toolset_name": null
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "chatcmpl-tool-a0272178f4d05307",
+     "content": "Empty list: 0\nTest1 1 expected 1\nTest2 3 expected 3\nAdditional test -123 1 expected?"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "8a403f6afa514e73ba7bc7382e7599b5",
+     "thinking": "For -123, our logic yields sum = -1+2+3=4 > 0 => count 1, so count_nums([-123]) returns 1. That fits expectation: negative number can be counted if sum > 0. The docstring did not provide such example.\n\nThus function matches given examples.\n\nHowever let's verify doctests again but maybe we need to run doctest in a way that includes explicit output lines. Could be that doctest in Python ant expects that if you have `>>> count_nums([]) == 0` the expected output can be \"True\"? But they wrote expecting nothing. That implies the test expects no output, maybe because they used \"elide\" mode? Actually doctest has an \"ellipsis\" option to ignore the \"...\" or whatever. But failing expects nothing; got True means it didn't match; perhaps the test uses `doctest.testmod()` which compares printed output and raises error if any. So mismatched.\n\nNevertheless, for our human task we don't need to run doctest; we just need to implement function correctly. The instructions mention: \"You may run code with the bash tool to check your work.\" Possibly they want to ensure we test our function.\n\nBut still we got \"Wrote 869 bytes to solution.py\". So we have updated solution.py.\n\nNow final answer: \"The function count_nums has been implemented to count elements whose signed digit sum is greater than 0.\"\n\nWe'll produce a one-sentence summary.\n",
+     "type": "thinking"
+    },
+    {
+     "citations": null,
+     "text": "\nThe `count_nums` function now correctly counts array elements whose signed digit sum exceeds\u202f0, matching the specification in its docstring.",
+     "type": "text"
+    }
+   ]
+  }
+ ],
+ "solution": "def count_nums(arr):\n    \"\"\"\n    Write a function count_nums which takes an array of integers and returns\n    the number of elements which has a sum of digits > 0.\n    If a number is negative, then its first signed digit will be negative:\n    e.g. -123 has signed digits -1, 2, and 3.\n    >>> count_nums([]) == 0\n    >>> count_nums([-1, 11, -11]) == 1\n    >>> count_nums([1, 1, 2]) == 3\n    \"\"\"\n    def signed_digit_sum(n):\n        if n >= 0:\n            return sum(int(d) for d in str(n))\n        else:\n            digits = str(-n)  # absolute value as string\n            # first digit is negative, rest are positive\n            first_digit = -int(digits[0])\n            rest_sum = sum(int(d) for d in digits[1:])\n            return first_digit + rest_sum\n\n    count = 0\n    for num in arr:\n        if signed_digit_sum(num) > 0:\n            count += 1\n    return count",
+ "agent_stdout": "\u001b[33m> bash\u001b[0m\ntotal 12\ndrwxr-xr-x  2 1003 1004 4096 Dec  3 02:43 .\ndrwxr-xr-x 22 1003 1004 4096 Dec  3 02:43 ..\n-rw-r--r--  1 1003 1004  405 Dec  3 02:43 solution.py\n\u001b[33m> str_replace_editor\u001b[0m\nUnknown: str_replace_editor\n\u001b[33m> read_file\u001b[0m\n\ndef count_nums(arr):\n    \"\"\"\n    Write a function count_nums which takes an array of integers and returns\n    the number of elements which has a sum of digits > 0.\n    If a number is negative, then i\n\u001b[33m> str_replace_editor\u001b[0m\nUnknown: str_replace_editor\n\u001b[33m> write_file\u001b[0m\nWrote 869 bytes to solution.py\n\u001b[33m> bash\u001b[0m\nTrying:\n    count_nums([]) == 0\nExpecting nothing\n**********************************************************************\nFile \"/work/dev_agent_bf16_fixed/work/HumanEval_108/solution.py\", line 7, in so\n\u001b[33m> bash\u001b[0m\nEmpty list: 0\nTest1 1 expected 1\nTest2 3 expected 3\nAdditional test -123 1 expected?\n"
+}
